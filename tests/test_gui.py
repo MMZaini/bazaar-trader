@@ -188,8 +188,61 @@ def test_settings_are_saved_when_changed():
     w.close()
 
 
-def test_off_can_be_typed_over():
+def test_every_setting_is_remembered():
+    """Change everything, then read it back without closing the window first (as after a crash)."""
     w = window()
+    s, t = w.settings, w.dash.trade
+    s.open_method.setCurrentIndex(1)
+    s.check.setValue(42)
+    s.stop_on.click()
+    s.stop_min.setValue(90)
+    s.stop_profit.setValue(1_000_000)
+    s.stop_loss.setValue(2_000_000)
+    s.stop_cycles.setValue(7)
+    s.limit_action.setCurrentIndex(1)
+    s.theme.buttons["dark"].click()
+    t.none_btn.click()
+    t.tiles["tungsten_flip"].click()
+    t.tiles["ink_sac_flip"].click()
+    t.mode.buttons["auto"].click()
+    pump(0.6)
+    again = reopen()
+    for win in (again, w):              # (w closes last and saves the same)
+        s, t = win.settings, win.dash.trade
+        assert (s.open_method.currentData(), s.check.value(), s.stop_on.isChecked()) == ("npc", 42, True)
+        assert [n.value() for n in (s.stop_min, s.stop_profit, s.stop_loss, s.stop_cycles)] == [90, 10**6, 2 * 10**6, 7]
+        assert s.limit_action.currentData() == "stop" and s.theme.value() == "dark"
+        assert t.ticked() == ["ink_sac_flip", "tungsten_flip"] and t.auto()
+    w.set_theme("system")
+    again.close()
+    w.close()
+
+
+def test_stop_switch_greys_the_limits_but_keeps_them():
+    w = window(stop_enabled=True, stop_loss=5_000_000.0)
+    s = w.settings
+    w.tabs.button(1).setChecked(True)
+    assert s.stop_on.isChecked() and s.stop_loss.isEnabled() and "whichever comes first" in s.stop_help.text()
+    click(s.stop_on)
+    assert not any(x.isEnabled() for x in (s.stop_min, s.stop_profit, s.stop_loss, s.stop_cycles, s.limit_action))
+    assert not any(x.isEnabled() for x in s.limits.findChildren(QLabel))        # (their names too)
+    assert s.stop_loss.value() == 5_000_000 and "until you press Stop" in s.stop_help.text()
+    click(w.start_btn)
+    assert not FakeEngine.made[-1].cfg.stop_enabled and not s.stop_on.isEnabled()
+    stop(w)
+    assert s.stop_on.isEnabled() and s.check.isEnabled() and not s.stop_loss.isEnabled()    # (still switched off)
+    w.close()
+    w = reopen()
+    assert not w.settings.stop_on.isChecked() and w.settings.stop_loss.value() == 5_000_000
+    w.settings.stop_on.click()
+    assert w.settings.stop_loss.isEnabled()
+    w.settings.stop_loss.setValue(0)
+    assert w.settings.stop_help.text() == "Set at least one limit"
+    w.close()
+
+
+def test_off_can_be_typed_over():
+    w = window(stop_enabled=True)
     w.tabs.button(1).setChecked(True)
     box = w.settings.stop_min
     assert box.text() == "Off"

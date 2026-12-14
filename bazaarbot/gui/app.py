@@ -20,7 +20,7 @@ from ..bazaar.client import BazaarClient, ClientConfig
 from ..bazaar.strings import Strings
 from ..bridge import Bridge
 from ..engine.auto import AutoPilot
-from ..engine.config import CONFIG_DIR, DATA_DIR, BotConfig
+from ..engine.config import CONFIG_DIR, DATA_DIR, BotConfig, write_json
 from ..engine.core import AlreadyRunningError, Engine, InstanceLock, leftover_items
 from ..engine.ledger import Ledger
 from ..engine.presets import PRESETS, ticked
@@ -48,8 +48,7 @@ class Prefs:
     def put(self, **values: str) -> None:
         self.data.update(values)
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+            write_json(self.path, self.data)
         except OSError:
             pass                        # (only looks: not worth interrupting anyone)
 
@@ -323,8 +322,8 @@ class MainWindow(QMainWindow):
             tell(self, "Tick at least one item to trade (Dashboard).")
             return
         self.save_timer.stop()
+        self.save_config()
         cfg = self._config()
-        cfg.save()
         names = [PRESETS[k].item for k in cfg.items]
         what = ("finishing up" if finishing else
                 f"auto mode, choosing among {', '.join(names)}" if cfg.auto.enabled else ", ".join(names))

@@ -298,6 +298,42 @@ class Segmented(QWidget):
         self.buttons.get(value, next(iter(self.buttons.values()))).setChecked(True)
 
 
+class Switch(QAbstractButton):
+    """On or off, at once."""
+
+    def __init__(self, name: str, on: bool):
+        super().__init__()
+        self.setAccessibleName(name)
+        self.setCheckable(True)
+        self.setChecked(on)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self.setFixedSize(40, 24)
+
+    def paintEvent(self, _ev) -> None:  # noqa: N802
+        c, on = theme.c, self.isChecked()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        track = QRectF(self.rect()).adjusted(3, 3, -3, -3)
+        if self.hasFocus():
+            p.setPen(QPen(QColor(c.line), 1))
+            p.drawRoundedRect(track.adjusted(-2.5, -2.5, 2.5, 2.5), 11.5, 11.5)
+        if not self.isEnabled():
+            edge, fill, knob = c.border_strong, c.raised, c.disabled
+        elif on:
+            edge = fill = c.accent_hover if self.underMouse() else c.accent
+            knob = c.on_accent
+        else:
+            edge, fill, knob = c.text if self.underMouse() else c.muted, c.surface, c.muted
+        p.setPen(QPen(QColor(edge), 1))
+        p.setBrush(QColor(fill))
+        p.drawRoundedRect(track.adjusted(0.5, 0.5, -0.5, -0.5), track.height() / 2 - 0.5, track.height() / 2 - 0.5)
+        r = track.height() / 2
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(knob))
+        p.drawEllipse(QPointF(track.right() - r if on else track.left() + r, track.center().y()), r - 4, r - 4)
+
+
 class Choice(QComboBox):
     """A dropdown of (value, label). The mouse wheel scrolls the page, never the choice."""
 
