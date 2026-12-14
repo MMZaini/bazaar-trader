@@ -166,7 +166,7 @@ def logo(size: int, dpr: float = 1.0) -> QPixmap:
 
 
 ICON_GAP = 4            # space to the right of a line icon (Qt leaves too little before the text)
-# line icons, 24 x 24 (from Lucide, ISC licence)
+# line icons, 24 x 24 (from Lucide, see tools/licenses/Lucide.txt)
 ICONS = {
     "dashboard": "M4 3h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 3h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 "
                  "1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 12h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-7a1 1 0 0 1 "

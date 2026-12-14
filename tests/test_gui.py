@@ -976,6 +976,21 @@ def test_everything_fits():
     w.close()
 
 
+def test_license_link():
+    opened, real = [], pages.QDesktopServices
+    pages.QDesktopServices = types.SimpleNamespace(openUrl=lambda url: opened.append(url.toString()))
+    w = window()
+    try:
+        w.tabs.button(1).setChecked(True)
+        pump()
+        assert any("noncommercial" in x.text() and x.isVisible() for x in w.settings.findChildren(QLabel))
+        click(w.settings.license)
+        assert opened == [pages.LICENSE]
+    finally:
+        pages.QDesktopServices = real
+        w.close()
+
+
 def test_icon():
     w = window()
     sizes = {s.width() for s in w.windowIcon().availableSizes()}

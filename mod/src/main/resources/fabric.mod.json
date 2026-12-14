@@ -9,7 +9,7 @@
 		"sources": "https://github.com/MMZaini/bazaar-trader",
 		"issues": "https://github.com/MMZaini/bazaar-trader/issues"
 	},
-	"license": "MIT",
+	"license": "PolyForm Noncommercial 1.0.0 with additional terms (see LICENSE_bazaarbridge.md)",
 	"environment": "client",
 	"entrypoints": {
 		"client": ["dev.bazaarbot.bridge.BridgeMod"]

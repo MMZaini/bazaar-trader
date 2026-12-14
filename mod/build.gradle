@@ -33,6 +33,12 @@ processResources {
 	}
 }
 
+jar {
+	from(file("../LICENSE.md")) {
+		rename "LICENSE.md", "LICENSE_bazaarbridge.md"
+	}
+}
+
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
 	it.options.encoding = "UTF-8"

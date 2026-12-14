@@ -1,6 +1,7 @@
-"""Build a standalone Windows GUI and its third-party notices from the repository root."""
+"""Build a standalone Windows GUI, with its license and third-party notices, from the repository root."""
 
 import os
+import shutil
 import sys
 from importlib.metadata import distribution
 from pathlib import Path
@@ -15,6 +16,7 @@ def build():
         raise SystemExit("Use 64-bit Python on Windows.")
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
+    shutil.copy(ROOT / "LICENSE.md", dist)
     notices = dist / "THIRD-PARTY-NOTICES.txt"
     pyinstaller = distribution("pyinstaller")
     bootloader_license = next(p for p in pyinstaller.files if p.name == "COPYING.txt" and "licenses" in p.parts)
@@ -29,6 +31,7 @@ def build():
         (ROOT / "tools/licenses/LGPL-3.0-only.txt").read_text(encoding="utf-8"),
         "Python\n" + (Path(sys.base_prefix) / "LICENSE.txt").read_text(encoding="utf-8"),
         bootloader_license.read_text(encoding="utf-8"),
+        "Lucide icons\n" + (ROOT / "tools/licenses/Lucide.txt").read_text(encoding="utf-8"),
     ]), encoding="utf-8")
 
     # PyInstaller bundles OpenSSL DLLs found on PATH, which would be another program's. Qt doesn't need any here, and
@@ -41,7 +44,8 @@ def build():
         "--name", "BazaarTrader", "--onefile", "--windowed", "--noupx", "--noconfirm",
         "--paths", str(ROOT), "--distpath", str(dist), "--specpath", str(ROOT / "build"),
         "--workpath", str(ROOT / "build"), "--icon", str(assets / "icon.png"),
-        "--add-data", f"{notices}:.", "--add-data", f"{assets}:bazaarbot/gui/assets",
+        "--add-data", f"{ROOT / 'LICENSE.md'}:.", "--add-data", f"{notices}:.",
+        "--add-data", f"{assets}:bazaarbot/gui/assets",
         "--add-data", f"{ROOT / 'bazaarbot/items.json'}:bazaarbot",
         str(ROOT / "tools/desktop.py"),
     ])

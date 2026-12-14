@@ -31,7 +31,7 @@ Build the bridge with JDK 25. Gradle downloads Minecraft and Fabric dependencies
 python tools/build_windows.py
 ```
 
-The bridge goes to `mod/build/libs/`. The standalone Windows app and third-party notices go to `dist/`. The app stores settings, the database and logs next to the executable. Running from source uses the repository root.
+The bridge goes to `mod/build/libs/`. The standalone Windows app, its license and third-party notices go to `dist/`. The app stores settings, the database and logs next to the executable. Running from source uses the repository root.
 
 On Windows, the optional `python tools/install.py` helper installs Fabric and the built bridge in a dedicated Minecraft Launcher profile. Close the launcher first. It backs up `launcher_profiles.json`, creates the game directory under `%APPDATA%\.minecraft\bazaarbot` and adjusts that profile’s focus and frame-rate settings. It leaves the server list empty.
 

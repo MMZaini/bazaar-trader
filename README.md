@@ -9,8 +9,8 @@
 <hr>
 
 > [!WARNING]
-> **Built for educational purposes only. Do not use this bot on the public Hypixel server.**
-> [Hypixel prohibits automated actions](https://support.hypixel.net/hc/en-us/articles/4508088842898-Hypixel-SkyBlock-Rules). Using this bot there can get your account banned.
+> **Built for educational purposes only. Do not use this bot on the official Hypixel server.**
+> [Hypixel prohibits automated actions](https://support.hypixel.net/hc/en-us/articles/4508088842898-Hypixel-SkyBlock-Rules). Using this bot there can get your account banned and breaks [this project’s license](#license).
 
 ## Quick start
 
@@ -69,3 +69,7 @@ python -m bazaarbot gui
 The tests run without Minecraft. See the [developer guide](docs/development.md) for the CLI, strategy code, bridge protocol and portable build.
 
 Settings and the SQLite ledger live in `config/` and `data/` beside the EXE. Keep both folders when updating.
+
+## License
+
+Free for noncommercial use under the [PolyForm Noncommercial License with additional terms](LICENSE.md). You can’t use any part of this code, in any project, for monetary gain or on the official Hypixel server.

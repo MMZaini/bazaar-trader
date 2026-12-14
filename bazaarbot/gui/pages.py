@@ -9,8 +9,8 @@ import time
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QSyntaxHighlighter, QTextCharFormat
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QListView, QListWidget,
                                QListWidgetItem, QPlainTextEdit, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
@@ -26,6 +26,7 @@ from .widgets import (Card, Cell, Choice, Col, ElidedLabel, EquityChart, Line, N
                       Switch, Table, button, clock, clock_full, coins, compact, duration, hbox, price, text)
 
 TICK = 0.1
+LICENSE = "https://github.com/MMZaini/bazaar-trader/blob/main/LICENSE.md"
 MANY = 8                # more items than this at once: the checks clearly run late
 
 
@@ -479,6 +480,12 @@ class SettingsPage(QWidget):
         self.theme = Segmented([("system", "System", "Same as Windows"), ("light", "Light", ""), ("dark", "Dark", "")],
                                theme_mode)
         self._row(g.body, "Theme", "", self.theme)
+
+        # --- license
+        self.license = button("License", "link", tip=LICENSE)
+        self.license.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(LICENSE)))
+        root.addLayout(hbox(text("For noncommercial use only. Not for use on the official Hypixel server.", "small",
+                                 "muted"), None, self.license, margins=(16, 0, 16, 0)))
 
         self.inputs = (self.open_method, self.check, self.stop_on, self.stop_min, self.stop_profit, self.stop_loss,
                        self.stop_cycles, self.limit_action)
