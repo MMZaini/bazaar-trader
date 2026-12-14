@@ -40,7 +40,10 @@ This started as a Python flip calculator I built as a kid with the Hypixel API. 
 - **Execution** checks orders every 15 seconds by default. When outbid, the engine reprices the unfilled quantity up to 5% above the initial bid. It keeps sell offers at or above estimated break-even.
 - **Auto mode** trades up to four candidates for 15 minutes and ranks them by hourly profit, valuing unsold stock at the instant-sell price after tax. It keeps trading the best performer and repeats the benchmark when returns slow.
 
-During a peak hour, the ledger recorded **31.6 million coins in realized profit** across 13 completed cycles and four items. Results depend on capital, spreads and fill times.
+The reported profit for four hours of trading on the first day of testing was **over 63.4 million coins**. Results depend on available capital, spreads and fill times.
+
+> [!NOTE]
+> Some servers may cap Bazaar trading volume at **250 million coins per account per day**. Check the server’s rules to see which trades count toward the limit.
 
 ## Development
 
