@@ -33,7 +33,9 @@ Use a private test server with a compatible Bazaar where the owner explicitly al
 
 ## Trading strategy
 
-This started as a Python flip calculator I built as a kid with the Hypixel API. Finding wide spreads was easy. The harder question was which orders would fill fast enough to make the best use of my coins.
+Bazaar Trader is a tribute to [bazaar-item-price](https://github.com/MMZaini/bazaar-item-price), one of my first public projects. I built it as a kid in 2021, and it taught me how to work with APIs.
+
+The original Python calculator told me how many items I could afford. With Bazaar Trader, I wanted to find out which orders would fill fast enough to make the best use of those coins.
 
 - **Pricing** excludes the bot’s own orders and quotes one tick (0.1 coins) inside each side of the spread. The engine checks the margin after tax before buying.
 - **Position sizing** splits capital equally across selected items. Each item’s budget accounts for stock at cost and coins in open buys. The default cap is two inventories per buy run.
