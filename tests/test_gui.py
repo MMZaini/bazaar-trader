@@ -28,9 +28,10 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel, QScrollArea  # noqa: E402
 
 import bazaarbot.gui.app as gui  # noqa: E402
+from bazaarbot.bridge import BridgeDisconnected  # noqa: E402
 from bazaarbot.engine.config import BotConfig  # noqa: E402
 from bazaarbot.engine.presets import PRESETS  # noqa: E402
-from bazaarbot.gui import theme  # noqa: E402
+from bazaarbot.gui import pages, theme  # noqa: E402
 from bazaarbot.gui.widgets import Table, compact, thin, tick_label, ticks  # noqa: E402
 from test_auto import MI, SL, SLUDGE, fill_all, market  # noqa: E402
 from test_auto import FakeBridge as EngineBridge  # noqa: E402
@@ -64,7 +65,8 @@ class FakeEngine:
         self.cfg, self.on_event = cfg, on_event
         self.finishing = self.paused = self.stopped = False
         self.session_start, self.start_equity, self.lanes = time.time(), 1000.0, []
-        self.data: dict = {"status": "running", "connected": True, "input_lock": "on", "lanes": lanes(), "items": []}
+        self.data: dict = {"status": "running", "connected": True, "live": True, "input_lock": "on", "lanes": lanes(),
+                           "items": []}
         FakeEngine.made.append(self)
 
     def run(self):
@@ -329,6 +331,132 @@ def wait(until, timeout: float = 12.0, each=None) -> None:
         if each:
             each()
         pump(0.05)
+
+
+class Minecraft:
+    """Minecraft as the real engine sees it: closed, then open in the menus, then in a server."""
+    features: set = set()
+    hello: dict = {}
+
+    def __init__(self):
+        self.open = self.joined = self.connected = False
+
+    def connect(self):
+        if not self.open:
+            raise ConnectionRefusedError("closed")
+        self.connected = True
+        return self
+
+    def close(self):
+        self.connected = False
+
+    def ping(self):
+        if not self.connected:
+            raise BridgeDisconnected("closed")
+        return {"inGame": self.joined}
+
+    def add_listener(self, _fn):
+        pass
+
+    def chat_seq(self):
+        return 0
+
+
+def test_starting_without_minecraft():
+    """The dashboard says what is missing, step by step, and the session starts by itself (and only then)."""
+    fake, mc = FakeBazaar(), Minecraft()
+    market(fake)
+
+    def engine(cfg, on_event=None):
+        e = RealEngine(cfg, on_event=on_event, bridge_factory=lambda: mc)
+        fake.interrupt = lambda: e.stopping or e.paused
+        fake.on_filled = lambda side, item=ITEM: _filled(e, side, item)
+        wait_for, e._stop.wait = e._stop.wait, lambda s=None: wait_for(min(s or 0, 0.1))     # (it looks every few s)
+        return e
+
+    real = gui.Engine, gui.Bridge, core.BazaarClient, gui.ask
+    gui.Engine, gui.Bridge, core.BazaarClient = engine, _NoMinecraft, lambda *_a, **_k: fake
+    gui.ask = lambda *a: True                                       # (closing while it runs)
+    w = window(items=[MI, SL], auto={"enabled": False}, check_interval_s=5)
+    d = w.dash
+    try:
+        wait(lambda: w.conn.text() == "Minecraft not running")
+        assert "Bazaar Bridge" in w.detail.full_text()
+        click(w.start_btn)
+        assert d.waiting.isVisible() and d.steps.current == 0       # (at once, not after the first try)
+        wait(lambda: w.pill.text() == "Waiting")
+        assert w.detail.full_text() == "Open Minecraft with the Bazaar Bridge mod"
+        assert not (d.items_card.isVisible() or d.orders_card.isVisible() or d.stats.isVisible() or d.trade.isVisible())
+        assert "Trades the 2 items" in d.plan.text()
+        assert w.stop_btn.isVisible() and not w.pause_btn.isVisible() and not w.finish_btn.isVisible()
+        started = w.host.engine.session_start
+
+        click_when_ready(w.stop_btn)                                # nothing happened: back to the setup
+        wait(lambda: not w.host.running and d.trade.isVisible())
+        assert not d.stats.isVisible() and d.recent.isVisible() and w.finish_btn.isVisible()
+        assert "session profit" not in w.detail.full_text().lower()
+
+        click(w.start_btn)
+        mc.open = True
+        wait(lambda: d.steps.current == 1)
+        assert w.detail.full_text() == "Join the server in Minecraft" and "not in a server" in w.conn.text()
+        mc.open = mc.connected = False                              # closed again before joining
+        wait(lambda: d.steps.current == 0 and w.conn.text() == "Minecraft not running")
+        mc.open = mc.joined = True
+        wait(lambda: d.items_card.isVisible() and d.items.rowCount() == 2 and len(fake.orders) == 2)
+        wait(lambda: w.pill.text() == "Running")
+        assert not d.waiting.isVisible() and w.pause_btn.isVisible() and w.finish_btn.isVisible()
+        assert w.host.engine.session_start > started + 0.2          # (a time limit doesn't count the wait)
+        log = w.log.text.toPlainText()
+        assert log.count("waiting for Minecraft with") >= 1 and "waiting for you to join" in log, log
+
+        live = w.host.engine.session_start
+        mc.open = mc.connected = False                              # lost while trading: the numbers stay
+        wait(lambda: w.pill.text() == "Waiting")
+        assert d.items_card.isVisible() and d.stats.isVisible() and not d.waiting.isVisible()
+        mc.open = True
+        wait(lambda: w.pill.text() == "Running")
+        assert w.host.engine.session_start == live
+    finally:
+        w.close()
+        gui.Engine, gui.Bridge, core.BazaarClient, gui.ask = real
+
+
+class _NoMinecraft(FakeBridge):
+    def __enter__(self):
+        raise ConnectionRefusedError("closed")
+
+
+def click_when_ready(button) -> None:
+    wait(button.isEnabled)
+    click(button)
+
+
+def test_items_say_what_holds_them_up():
+    ln = lanes(1)[0]
+    new = {**ln, "reconciled": False}
+    for snap, txt in ((dict(status="waiting", connected=False), "Waiting for Minecraft"),
+                      (dict(status="waiting", connected=True), "Waiting for you to join the server"),
+                      (dict(status="attention", connected=True), "On hold"),
+                      (dict(status="running", paused=True), "Paused"),
+                      (dict(status="reconciling", connected=True), "Starting: reading its orders")):
+        assert pages._doing(new, None, 0.0, pages._held_up(snap)) == txt
+    why = pages._held_up(dict(status="waiting", connected=False))
+    assert pages._doing(ln, None, 0.0, why) == "Buying 820 / 1,400, selling 390"        # (they fill without the bot)
+    idle = {**ln, "buy": None, "sells": [], "pos_qty": 0}
+    assert pages._doing(idle, None, 0.0, why) == "Waiting for Minecraft"
+    assert pages._doing(idle, None, 0.0) == "Waiting for a margin"
+
+
+def test_paused_and_minecraft_closed():
+    w = window(items=["onyx_flip"])
+    click(w.start_btn)
+    FakeEngine.made[-1].data.update(status="paused", paused=True, connected=False)
+    FakeEngine.made[-1].paused = True
+    w.refresh()
+    assert w.pill.text() == "Paused" and w.conn.text() == "Minecraft not running"
+    stop(w)
+    w.close()
 
 
 def test_with_the_real_engine():
