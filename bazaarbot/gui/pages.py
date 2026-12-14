@@ -18,8 +18,8 @@ from ..engine.presets import PRESETS, preset_for
 from ..strategies import STRATEGIES
 from . import theme
 from .theme import set_tone, sign_tone, tone_color
-from .widgets import (Card, Cell, Choice, Col, ElidedLabel, EquityChart, ItemTile, Line, Number, Segmented, Stat, Table,
-                      button, clock, clock_full, coins, compact, duration, hbox, price, text)
+from .widgets import (Card, Cell, Choice, Col, ElidedLabel, EquityChart, ItemTile, Line, Number, Segmented, Stat, Steps,
+                      Table, button, clock, clock_full, coins, compact, duration, hbox, price, text)
 
 TICK = 0.1
 
@@ -174,6 +174,18 @@ class Dashboard(QWidget):
         # ---- stopped: what to trade, and what was traded last
         self.trade = TradeSetup(cfg)
         root.addWidget(self.trade)
+
+        # ---- started, but Minecraft isn't there yet
+        self.waiting = _fixed_height(Card("Waiting for Minecraft"))
+        self.steps = Steps(["Open Minecraft with the Bazaar Bridge mod", "Join the server",
+                            "The bot starts by itself"])
+        self.plan = text("", "small", "muted", wrap=True)
+        self.plan.setContentsMargins(32, 0, 0, 0)       # (under the last step's title)
+        self.waiting.body.setSpacing(1)
+        self.waiting.body.addSpacing(9)
+        self.waiting.body.addWidget(self.steps)
+        self.waiting.body.addWidget(self.plan)
+        root.addWidget(self.waiting)
         self.recent = _fixed_height(Card("Recent cycles", flush=True))
         self.recent_table = Table(CYCLE_COLS, "Nothing yet: completed cycles appear here", fit=True)
         self.recent.body.addWidget(self.recent_table)
@@ -255,16 +267,24 @@ class Dashboard(QWidget):
         theme.signals.changed.connect(self._recolor)
 
         self.refresh_results()
-        self.show_state(running=False, session=False)
+        self.show_state("idle")
 
-    def show_state(self, running: bool, session: bool) -> None:
-        """Stopped: the setup, with the recent cycles or the last session's numbers. Running: everything live."""
-        self.trade.setVisible(not running)
-        self.recent.setVisible(not running and not session)
-        self.stats.setVisible(session)
-        self.items_card.setVisible(running)
-        self.orders_card.setVisible(running)
-        self.bottom.setVisible(session)
+    def show_state(self, state: str) -> None:
+        """``idle``: the setup and the recent cycles. ``waiting``: started without Minecraft, so nothing is live yet.
+        ``live``: the session's numbers, items and orders. ``ended``: the setup and the last session's numbers."""
+        self.trade.setVisible(state in ("idle", "ended"))
+        self.waiting.setVisible(state == "waiting")
+        self.recent.setVisible(state in ("idle", "waiting"))
+        self.stats.setVisible(state in ("live", "ended"))
+        self.items_card.setVisible(state == "live")
+        self.orders_card.setVisible(state == "live")
+        self.bottom.setVisible(state in ("live", "ended"))
+
+    def show_waiting(self, s: dict) -> None:
+        """Which step is next, and what the bot does after the last one."""
+        self.steps.set_current(1 if s.get("connected") else 0)
+        self.plan.setText("Sells everything it holds, then stops." if s.get("finishing")
+                          else self.trade.explain.text())
 
     def new_session(self) -> None:
         for s in self.all_stats:
@@ -315,15 +335,24 @@ class Dashboard(QWidget):
                               f"{busy} in progress" if busy else "") if x))
         if running:
             bench = {r["item"]: r for r in (s.get("auto") or {}).get("bench") or []}
-            self.items.fill([_item_cells(ln, bench.get(ln["item"]), now) for ln in lanes])
+            why = _held_up(s)
+            self.items.fill([_item_cells(ln, bench.get(ln["item"]), now, why) for ln in lanes])
             self.orders.fill(_order_rows(lanes, now))
 
 
-def _item_cells(ln: dict, bench: dict | None, now: float) -> list[Cell]:
+def _held_up(s: dict) -> str:
+    """Why the bot can't work on any item now, in a few words (the status line has the details); "" when it can."""
+    if s.get("paused"):
+        return "paused"
+    return {"waiting": "waiting for you to join the server" if s.get("connected") else "waiting for Minecraft",
+            "attention": "on hold"}.get(s.get("status") or "", "")
+
+
+def _item_cells(ln: dict, bench: dict | None, now: float, why: str = "") -> list[Cell]:
     bid, ask, tax = ln.get("bid"), ln.get("ask"), ln.get("tax")
     margin = (ask - TICK) * (1 - tax) - (bid + TICK) if None not in (bid, ask, tax) else None
     avg, late = ln.get("avg_cost"), ln.get("late_avg")
-    doing = _doing(ln, bench, now)
+    doing = _doing(ln, bench, now, why)
     left = (f"\nBenchmark: {duration(max(0.0, bench['ends'] - now))} left" if bench and bench.get("started")
             and bench.get("ends") else "")
     share = f"{ln['share']:.0%} of the coins" if ln.get("share") else "No new buys"
@@ -365,11 +394,11 @@ def _order_rows(lanes: list[dict], now: float) -> list[list[Cell]]:
     return rows
 
 
-def _doing(ln: dict, bench: dict | None, now: float) -> str:
-    """What an item is doing, in a few words."""
+def _doing(ln: dict, bench: dict | None, now: float, why: str = "") -> str:
+    """What an item is doing, in a few words. ``why``: the bot can't act now (its open orders still fill)."""
     if not ln.get("reconciled"):
-        txt = "starting: reading its orders"
-    elif ln.get("retry_at"):
+        txt = why or "starting: reading its orders"
+    elif ln.get("retry_at") and not why:
         txt = f"a step failed: trying again in {duration(ln['retry_at'] - now)}"
     else:
         b, sells = ln.get("buy"), ln.get("sells") or []
@@ -377,18 +406,18 @@ def _doing(ln: dict, bench: dict | None, now: float) -> str:
         parts = []
         if b:
             parts.append(f"buying {b.get('claimed', 0):,} / {b['qty']:,}")
-        elif ln.get("rebuy"):
+        elif ln.get("rebuy") and not why:
             parts.append("re-posting the buy order")
         if selling:
             parts.append(f"selling {selling:,}")
         held = ln.get("pos_qty", 0) - selling
         if held > 0 and not b:
-            parts.append(f"listing {held:,}")
+            parts.append(f"{'holding' if why else 'listing'} {held:,}")
         if ln.get("winding"):
             txt = ("selling out, then dropped" if ln.get("leaving") else "selling out") + \
                 (": " + ", ".join(parts) if parts else "")
         else:
-            txt = ", ".join(parts) if parts else "waiting for a margin"
+            txt = ", ".join(parts) or why or "waiting for a margin"
     if bench is not None:
         if not bench.get("started"):
             txt += " · benchmark starts when sold out"

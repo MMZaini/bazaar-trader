@@ -184,6 +184,7 @@ class MainWindow(QMainWindow):
         self.host = EngineHost()
         self._busy_test = False
         self._stopping = False
+        self._waiting = False           # started, but Minecraft isn't there yet
         self._conn = ""
         self._guard_until = 0.0
 
@@ -327,7 +328,7 @@ class MainWindow(QMainWindow):
         names = [PRESETS[k].item for k in cfg.items]
         what = ("finishing up" if finishing else
                 f"auto mode, choosing among {', '.join(names)}" if cfg.auto.enabled else ", ".join(names))
-        self.log.add(time.time(), f"starting: {what}", "info")
+        self.on_event("log", {"msg": f"starting: {what}", "t": time.time()})
         self.dash.new_session()
         self.host.start(cfg, finishing=finishing)
         self.settings.set_locked(True)
@@ -389,8 +390,10 @@ class MainWindow(QMainWindow):
         finishing = bool(running and e is not None and e.finishing)
         ready = running and not self._stopping and time.monotonic() >= self._guard_until
         for b in (self.pause_btn, self.stop_btn):
-            b.setVisible(running)
             b.setEnabled(ready)
+        self.stop_btn.setVisible(running)
+        self.pause_btn.setVisible(running and not self._waiting)
+        self.finish_btn.setVisible(not self._waiting)
         self.start_btn.setVisible(not running)
         self.start_btn.setEnabled(not self._busy_test)
         self.finish_btn.setEnabled(ready and not finishing if running else not self._busy_test)
@@ -417,33 +420,47 @@ class MainWindow(QMainWindow):
     def refresh(self) -> None:
         e = self.host.engine
         running = self.host.running
-        self._set_buttons()
-        self.dash.show_state(running, e is not None)
-        if e is None:
-            self._show_status("stopped", "Stopped", {
-                "ok": "Tick what to trade, then press Start.", "warn": "Join the server in Minecraft.",
-                "bad": "Start Minecraft with Bazaar Bridge installed."}.get(self._conn, ""))
-            return
         try:
-            s = e.snapshot()
+            s = e.snapshot() if e is not None else {}
         except Exception:
+            self._set_buttons()
             return                      # (read while the engine was changing it: the next second gets it)
-        self.dash.update_snapshot(s, running)
-        detail = s.get("detail") or ""
-        if not running:
-            ended = detail.startswith("session profit")
-            self._show_status("stopped", "Stopped", detail[:1].upper() + detail[1:], None if ended or not detail
-                              else "bad")
-            return
-        status = "stopping" if self._stopping else "paused" if s.get("paused") else s.get("status") or "starting"
-        if status == "stopped":         # (the thread is up, the engine isn't yet)
+        status, detail, live = s.get("status") or "starting", s.get("detail") or "", bool(s.get("live"))
+        if running and status == "stopped":     # (the thread is up, the engine isn't yet)
             status = "starting"
+        ended = detail.startswith("session profit")
+        # until the engine has looked for Minecraft, go by the last time the app did
+        self._waiting = running and not live and (status == "waiting" or (status == "starting" and self._conn != "ok"))
+        self._set_buttons()
+        # (stopped before it went live: there is no session to show)
+        self.dash.show_state("waiting" if self._waiting else "live" if running else "ended" if live else "idle")
+        if live or running:
+            self.dash.update_snapshot(s, running)
+        if not running:
+            if live or (detail and not ended):      # how the session ended, or why it couldn't start
+                self._show_status("stopped", "Stopped", detail[:1].upper() + detail[1:],
+                                  None if ended or not detail else "bad")
+            else:
+                self._show_status("stopped", "Stopped", {
+                    "ok": "Tick what to trade, then press Start.", "warn": "Join the server in Minecraft.",
+                    "bad": "Open Minecraft with the Bazaar Bridge mod."}.get(self._conn, ""))
+            return
+        if status != "starting":
+            self._set_conn(*(("bad", "Minecraft not running") if not s.get("connected") else
+                             ("warn", "Minecraft connected, not in a server") if status == "waiting" else
+                             ("ok", "Minecraft connected" + (", input locked" if s.get("input_lock") == "on" else ""))))
+        if self._waiting:
+            self.dash.show_waiting(s)
+        if self._stopping:
+            status = "stopping"
+        elif s.get("paused"):
+            status = "paused"
         label = {"finishing": "Finishing up", "attention": "Needs you", "reconciling": "Checking orders"}.get(
             status, status.capitalize())
         if status == "stopping":
             msg = "Stopping at the next safe point. Minecraft is unlocked."
         elif status == "paused" and s.get("status") != "paused":
-            msg = "Pausing. Minecraft is unlocked."
+            msg = "Minecraft isn't connected." if not s.get("connected") else "Pausing. Minecraft is unlocked."
         else:
             msg = status_text(s, time.time())
         tone = {"attention": "bad", "waiting": "warn"}.get(status)
@@ -451,10 +468,6 @@ class MainWindow(QMainWindow):
             msg += (" · " if msg else "") + "Minecraft can't be locked: restart it to load the new mod"
             tone = tone or "warn"
         self._show_status(status, label, msg, tone)
-        if not s.get("connected"):
-            self._set_conn("bad", "Minecraft not connected")
-        else:
-            self._set_conn("ok", "Minecraft connected" + (", input locked" if s.get("input_lock") == "on" else ""))
 
     def refresh_chart(self) -> None:
         e = self.host.engine
@@ -487,7 +500,7 @@ class MainWindow(QMainWindow):
         set_tone(self.conn_dot, {"ok": "good", "warn": "warn"}.get(state, "bad"))
         self.conn.setText(msg)
         self.settings.set_connection(state, msg)
-        if changed and self.host.engine is None:
+        if changed and not self.host.running:
             self.refresh()              # (what to do next depends on it)
 
     def test_connection(self) -> None:

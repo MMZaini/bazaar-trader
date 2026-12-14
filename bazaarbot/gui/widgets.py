@@ -212,6 +212,59 @@ class Stat(QWidget):
         self.sub.setText(sub, sub_tip)
 
 
+class _StepMark(QWidget):
+    """A step's number in a ring, or a tick once it is done."""
+
+    def __init__(self, n: int):
+        super().__init__()
+        self.n, self.state = n, "todo"
+        self.setFixedSize(22, 22)
+
+    def paintEvent(self, _ev) -> None:  # noqa: N802
+        c = theme.c
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = {"done": c.good, "now": c.line}.get(self.state)
+        p.setPen(QPen(QColor(col or c.border_strong), 1.5))
+        p.drawEllipse(QRectF(self.rect()).adjusted(1, 1, -1, -1))
+        p.setPen(QPen(QColor(col or c.muted), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                      Qt.PenJoinStyle.RoundJoin))
+        if self.state == "done":
+            tick = QPainterPath(QPointF(6.8, 11.4))
+            tick.lineTo(9.8, 14.4)
+            tick.lineTo(15.4, 8)
+            p.drawPath(tick)
+        else:
+            f = QFont(self.font())
+            f.setPointSizeF(f.pointSizeF() - 1)
+            f.setWeight(QFont.Weight.DemiBold)
+            p.setFont(f)
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, str(self.n))
+
+
+class Steps(QWidget):
+    """What has to happen, in order: the steps before ``current`` are done, it is next, the rest follow."""
+
+    def __init__(self, titles: list[str]):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 2, 0, 2)
+        lay.setSpacing(10)
+        self.rows: list[tuple[_StepMark, QLabel]] = []
+        for i, title in enumerate(titles):
+            mark, label = _StepMark(i + 1), text(title)
+            lay.addLayout(hbox(mark, label, None, spacing=10))
+            self.rows.append((mark, label))
+        self.set_current(0)
+
+    def set_current(self, current: int) -> None:
+        self.current = current
+        for i, (mark, label) in enumerate(self.rows):
+            mark.state = "done" if i < current else "now" if i == current else "todo"
+            mark.update()
+            set_tone(label, None if i == current else "muted")
+
+
 # --------------------------------------------------------------------------- choices
 
 class Segmented(QWidget):
