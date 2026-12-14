@@ -173,7 +173,6 @@ ICONS = {
                  "1-1zM4 16h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z",
     "settings": "M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4",
     "history": "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2",
-    "log": "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7zM14 2v4a2 2 0 0 0 2 2h4M16 13H8M16 17H8M10 9H8",
     "play": "M6 3l14 9-14 9z", "pause": "M7 4v16M17 4v16", "stop": "M6 5h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 "
     "1-1-1V6a1 1 0 0 1 1-1z",
 }
@@ -241,7 +240,7 @@ QPushButton#primary:disabled {{ background: {p.raised}; border-color: {p.raised}
 QPushButton#danger {{ color: {p.bad}; border-color: {mix(p.border_strong, p.bad, 0.5)}; }}
 QPushButton#danger:hover, QPushButton#danger:focus {{ background: {mix(p.surface, p.bad, 0.10)}; border-color: {p.bad}; }}
 QPushButton#danger:disabled {{ color: {p.disabled}; border-color: {p.border}; }}
-QPushButton#link {{ background: transparent; border: none; padding: 2px 4px; color: {p.info}; font-size: 9pt; }}
+QPushButton#link {{ background: transparent; border: none; padding: 2px 0; color: {p.info}; font-size: 9pt; }}
 QPushButton#link:hover, QPushButton#link:focus {{ text-decoration: underline; }}
 
 /* a choice between two or three things */
@@ -276,7 +275,7 @@ QHeaderView::section:first {{ padding-left: 16px; }}
 QHeaderView::section:last {{ padding-right: 16px; }}
 QListWidget {{ margin-left: -3px; }}
 QListWidget::item {{ padding: 3px 0; }}
-QPlainTextEdit {{ background: {p.surface}; border: 1px solid {p.border}; border-radius: 4px; padding: 8px;
+QPlainTextEdit {{ background: transparent; border: none; padding: 8px 4px 8px 12px;
     font-family: "Cascadia Mono", "Consolas"; font-size: 9.5pt; selection-background-color: {p.accent};
     selection-color: {p.on_accent}; }}
 

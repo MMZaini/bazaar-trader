@@ -8,6 +8,7 @@ second. What is traded and the settings are locked while the bot runs so a chang
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import threading
 import time
@@ -25,9 +26,11 @@ from ..engine.core import AlreadyRunningError, Engine, InstanceLock, leftover_it
 from ..engine.ledger import Ledger
 from ..engine.presets import PRESETS, ticked
 from . import theme
-from .pages import Dashboard, HistoryPage, LogPage, SettingsPage
+from .pages import Dashboard, HistoryPage, SettingsPage
 from .theme import set_tone
 from .widgets import ElidedLabel, Pill, button, coins, duration, hbox, price, set_icon, text
+
+log = logging.getLogger("bazaarbot")
 
 CLICK_GUARD = 0.8       # seconds after Start during which Pause / Finish up / Stop ignore clicks (a double-click)
 
@@ -80,6 +83,7 @@ class EngineHost(QObject):
             try:
                 target()
             except Exception as e:  # never let the thread die silently
+                log.exception("engine stopped by an error")
                 self.event.emit("log", {"msg": f"engine stopped by an error: {e}", "level": "error", "t": time.time()})
             finally:
                 self.finished.emit()
@@ -203,8 +207,7 @@ class MainWindow(QMainWindow):
         hl = hbox(logo, text("Bazaar Trader", "brand"), spacing=8, margins=(20, 8, 20, 8))
         hl.addSpacing(12)
         self.tabs = QButtonGroup(self)
-        for i, (name, icon) in enumerate((("Dashboard", "dashboard"), ("Settings", "settings"),
-                                          ("History", "history"), ("Log", "log"))):
+        for i, (name, icon) in enumerate((("Dashboard", "dashboard"), ("Settings", "settings"), ("History", "history"))):
             b = button(name, "tab", icon=icon)
             b.setCheckable(True)
             self.tabs.addButton(b, i)
@@ -242,14 +245,14 @@ class MainWindow(QMainWindow):
         self.dash = Dashboard(self.cfg, self.ledger)
         self.settings = SettingsPage(self.cfg, theme.mode)
         self.history = HistoryPage(self.ledger)
-        self.log = LogPage()
         self.pages = QStackedWidget()
-        for p in (self.dash, self.settings, self.history, self.log):
+        for p in (self.dash, self.settings, self.history):
             self.pages.addWidget(p)
         root.addWidget(self.pages, 1)
 
         # ---- wiring
         self.tabs.idToggled.connect(lambda i, on: on and self.show_page(i))
+        self.dash.open_history.connect(self.open_history)
         self.start_btn.clicked.connect(lambda: self.start())
         self.pause_btn.clicked.connect(self.toggle_pause)
         self.finish_btn.clicked.connect(self.finish)
@@ -294,6 +297,10 @@ class MainWindow(QMainWindow):
         if self.pages.currentWidget() is self.history:
             self.history.refresh()
 
+    def open_history(self, view: str) -> None:
+        self.history.which.set_value(view)
+        self.tabs.button(2).setChecked(True)
+
     def set_theme(self, mode: str) -> None:
         theme.apply(QApplication.instance(), mode)
         self.prefs.put(theme=mode)
@@ -327,6 +334,7 @@ class MainWindow(QMainWindow):
         names = [PRESETS[k].item for k in cfg.items]
         what = ("finishing up" if finishing else
                 f"auto mode, choosing among {', '.join(names)}" if cfg.auto.enabled else ", ".join(names))
+        log.info(f"starting: {what}")
         self.on_event("log", {"msg": f"starting: {what}", "t": time.time()})
         self.dash.new_session()
         self.host.start(cfg, finishing=finishing)
@@ -406,7 +414,7 @@ class MainWindow(QMainWindow):
         d = data if isinstance(data, dict) else {}
         if kind == "log":
             t = d.get("t") or time.time()
-            self.log.add(t, d.get("msg", ""), d.get("level", "info"))
+            self.history.log.add(t, d.get("msg", ""), d.get("level", "info"))
             self.dash.add_activity(t, d.get("msg", ""), d.get("level", "info"))
         elif kind == "cycle":
             self.history.refresh()
