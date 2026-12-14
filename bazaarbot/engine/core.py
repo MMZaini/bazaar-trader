@@ -522,7 +522,7 @@ class Engine:
             "last_cycle_profit": self.last_cycle_profit, "reprice_interval": self.strategy.reprice_interval,
             "session_start": self.session_start, "rebuy": self.rebuy,
             "finishing": self.finishing, "input_lock": self.lock_state, "need_player": self._need_player,
-            "connected": bool(self.br is not None and self.br.connected),
+            "connected": bool(self.br is not None and self.br.connected), "live": self._session_live,
             "cycle_n": self.cycle_n, "cycle_secs": self.cycle_secs, "cycle_profit_sum": self.cycle_profit_sum,
             "cycle_elapsed": self._cycle_elapsed(), "cycle_sampled": self._cycle_sampled,
             "buy_target": self.buy.target if self.buy else (int(self.rebuy["target"]) if self.rebuy else None),
@@ -656,8 +656,9 @@ class Engine:
                 except BridgeDisconnected:
                     if self.stopping:
                         break
-                    self._set_status("waiting", "Minecraft is not connected (bridge closed)")
-                    self.note("bridge disconnected; waiting for Minecraft", "warning")
+                    self._set_status("waiting", "Open Minecraft with the Bazaar Bridge mod")
+                    if self._session_live:
+                        self.note("bridge disconnected; waiting for Minecraft", "warning")
                     self.br = None
                     self.lock_state = "off"
                     self._stop.wait(5)
@@ -686,7 +687,7 @@ class Engine:
                 if not self._in_game():
                     self._resync = True         # anything may have happened meanwhile: re-read it once back
                     self._input_lock(False)
-                    self._set_status("waiting", "not in game (disconnected from the server?) · Minecraft is unlocked")
+                    self._set_status("waiting", "Join the server in Minecraft (it is unlocked)")
                     self.note("not in game; waiting", "warning", key="notingame", every=60)
                     self._sleep(5)
                     continue
@@ -982,18 +983,32 @@ class Engine:
     def _ensure_connected(self) -> None:
         if self.br is not None and self.br.connected and self.client is not None:
             return
+        told = self._session_live           # (a lost connection was already noted)
         while not self.stopping:
             try:
                 self.br = self.bridge_factory().connect()
                 break
             except OSError:
-                self._set_status("waiting", "Minecraft with the Bazaar Bridge mod is not running")
+                self._set_status("waiting", "Open Minecraft with the Bazaar Bridge mod")
+                if not told:
+                    self.note("waiting for Minecraft with the Bazaar Bridge mod")
+                    told = True
                 self._stop.wait(5)
         if self.stopping or self.br is None:
             raise BridgeDisconnected("stopping")
+        told = False
         while not self.stopping and not self._in_game():
-            self._set_status("waiting", "Minecraft is running but not in a world/server")
+            if not self.br.connected:       # closed again before joining: wait for the next launch
+                raise BridgeDisconnected("bridge closed")
+            self._set_status("waiting", "Join the server in Minecraft")
+            if not told:
+                self.note("Minecraft is open; waiting for you to join the server")
+                told = True
             self._stop.wait(3)
+        if self.stopping:
+            raise BridgeDisconnected("stopping")
+        if not self._session_live:          # the session (its time limit, its chart) starts now, not while waiting
+            self.session_start = time.time()
         cc = ClientConfig(item=self.item, item_sbid=self.item_sbid, open_method=self.cfg.open_method,
                           npc_name=self.cfg.npc_name, command=self.cfg.command,
                           order_options_button=self.cfg.order_options_button)
