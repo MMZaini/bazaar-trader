@@ -1,5 +1,6 @@
 """Build a standalone Windows GUI and its third-party notices from the repository root."""
 
+import os
 import sys
 from importlib.metadata import distribution
 from pathlib import Path
@@ -29,6 +30,10 @@ def build():
         "Python\n" + (Path(sys.base_prefix) / "LICENSE.txt").read_text(encoding="utf-8"),
         bootloader_license.read_text(encoding="utf-8"),
     ]), encoding="utf-8")
+
+    # PyInstaller bundles OpenSSL DLLs found on PATH. Qt doesn't need them here, and they would be another program's.
+    windows = Path(os.environ["SystemRoot"])
+    os.environ["PATH"] = os.pathsep.join(map(str, (windows / "System32", windows)))
 
     assets = ROOT / "bazaarbot/gui/assets"
     PyInstaller.__main__.run([
