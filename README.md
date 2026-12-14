@@ -44,8 +44,6 @@ During a peak hour, the ledger recorded **31.6 million coins in realized profit*
 
 ## Development
 
-[![CI](https://github.com/MMZaini/bazaar-trader/actions/workflows/ci.yml/badge.svg)](https://github.com/MMZaini/bazaar-trader/actions/workflows/ci.yml)
-
 With Python 3.14 in a virtual environment and JDK 25 on Windows, run the following from the repository root.
 
 ```powershell
