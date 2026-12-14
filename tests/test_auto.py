@@ -19,7 +19,7 @@ from bazaarbot.engine.auto import HOLD_S, AutoController, BenchResult, Theory, b
 from bazaarbot.engine.config import AutoConfig, BotConfig  # noqa: E402
 from bazaarbot.engine.core import Engine, state_flat, state_key  # noqa: E402
 from bazaarbot.engine.ledger import Ledger  # noqa: E402
-from test_engine import ITEM, SLUDGE, TAX, FakeBazaar, _filled, _sync  # noqa: E402
+from test_engine import ITEM, LIST, SLUDGE, TAX, FakeBazaar, _filled, _sync  # noqa: E402
 
 ONYX = "Flawless Onyx Gemstone"
 INK = "Enchanted Ink Sac"
@@ -50,7 +50,7 @@ def market(fake: FakeBazaar) -> None:
 def make_auto(fake: FakeBazaar, candidates=(MI, SL), saved: dict | None = None, **acfg):
     cfg = BotConfig(items=list(candidates))
     cfg.auto = AutoConfig(enabled=True, **acfg)
-    eng = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"))
+    eng = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"), items=LIST)
     eng.client = fake                   # type: ignore[assignment]
     fake.on_filled = lambda side, item=ITEM: _filled(eng, side, item)
     for item, st in (saved or {}).items():
@@ -428,7 +428,7 @@ def test_the_real_loop_starts_every_benchmarked_item_at_once():
     market(fake)
     cfg = BotConfig(items=[MI, SL, ON])
     cfg.auto = AutoConfig(enabled=True)
-    eng = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"))
+    eng = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"), items=LIST)
     fake.on_filled = lambda side, item=ITEM: _filled(eng, side, item)
     AutoPilot(eng, cfg.auto, [MI, SL, ON])                                   # (what the app and the CLI start)
     took = run_loop(eng, fake, until=lambda: len(eng.lanes) == 2 and all(ln.buy for ln in eng.lanes))

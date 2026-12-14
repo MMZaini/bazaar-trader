@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from bazaarbot import catalog  # noqa: E402
 from bazaarbot.bazaar.client import (BazaarClient, CancelResult, CannotCancelError, ClaimResult,  # noqa: E402
                                      Interrupted, NotNearNpcError, Placed)
 from bazaarbot.bazaar.parse import BookLevel, OrderTile, Product, Screen  # noqa: E402
@@ -22,6 +23,7 @@ from bazaarbot.engine.core import Engine, state_flat, state_key  # noqa: E402
 from bazaarbot.engine.ledger import Ledger  # noqa: E402
 from bazaarbot.strategies import ActiveBuy, ActiveSell, Ctx, create  # noqa: E402
 
+LIST = catalog.loads(catalog.BUNDLED.read_text(encoding="utf-8"))
 ITEM = "Enchanted Mithril"
 TAX = 0.01125
 
@@ -217,7 +219,7 @@ class FakeBazaar:
 def make_engine(fake: FakeBazaar, saved: dict | None = None) -> Engine:
     tmp = Path(tempfile.mkdtemp())
     cfg = BotConfig()
-    eng = Engine(cfg, ledger=Ledger(tmp / "t.db"))
+    eng = Engine(cfg, ledger=Ledger(tmp / "t.db"), items=LIST)
     eng.client = fake                   # type: ignore[assignment]
     fake.on_filled = lambda side, item=ITEM: _filled(eng, side, item)
     if saved is not None:
@@ -1078,7 +1080,7 @@ def test_an_offer_is_not_cancelled_before_held_items_make_room():
 def test_every_item_is_traded_with_the_same_settings():
     cfg = BotConfig(items=[ITEM, "Booster Cookie"], check_interval_s=20,
                     strategy_params_by_key={"top_order_flip": {"reprice_after_s": 90}})     # (saved by an old version)
-    lanes = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db")).lanes
+    lanes = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"), items=LIST).lanes
     assert [ln.item for ln in lanes] == [ITEM, "Booster Cookie"] and all(ln.share == 0.5 for ln in lanes)
     want = {"budget_fraction": 1.0, "reserve_coins": 0, "max_budget": 0, "max_qty": 71680, "reprice_after_s": 20,
             "slow_check_s": 60, "sell_claim_s": 60, "buy_claim_s": 15, "sell_while_buying": "big orders",
@@ -1088,7 +1090,7 @@ def test_every_item_is_traded_with_the_same_settings():
     assert [(ln.item_sbid, ln.stack) for ln in lanes] == [("ENCHANTED_MITHRIL", 64), ("BOOSTER_COOKIE", 1)]
     # one item on its own with another strategy (the command line's --item), known to the list or not
     cfg = BotConfig(item="Some New Thing", strategy="patient_spread", strategy_params={"max_qty": 9})
-    ln, = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db")).lanes
+    ln, = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"), items=LIST).lanes
     assert ln.strategy.key == "patient_spread" and ln.strategy.p["max_qty"] == 9
     assert (ln.item, ln.item_sbid, ln.stack) == ("Some New Thing", None, 64)
 
@@ -1142,7 +1144,7 @@ def test_legacy_saved_state_is_read_and_moved_to_the_items_own_key():
 
 def make_multi(fake: FakeBazaar, items=(ITEM, SLUDGE)) -> Engine:
     """An engine trading several items at once, each with an equal share."""
-    eng = Engine(BotConfig(items=list(items)), ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"))
+    eng = Engine(BotConfig(items=list(items)), ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"), items=LIST)
     eng.client = fake                   # type: ignore[assignment]
 
     fake.on_filled = lambda side, item=ITEM: _filled(eng, side, item)
@@ -1391,7 +1393,7 @@ def test_reconnect_uses_the_active_items_page():
 
     stub = StubBridge()
     eng = Engine(BotConfig(items=[ITEM, SLUDGE]),
-                 ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"), bridge_factory=lambda: stub)
+                 ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"), bridge_factory=lambda: stub, items=LIST)
     eng._use(eng.lane_of(SLUDGE))
     try:
         eng._ensure_connected()

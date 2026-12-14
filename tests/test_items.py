@@ -217,9 +217,11 @@ def test_an_item_the_server_does_not_sell_is_searched_twice_then_reported():
 
 # --------------------------------------------------------------------------- trading any item
 
-def engine(srv: FakeServer, names: list[str], **cfg) -> Engine:
-    eng = Engine(BotConfig(items=names, **cfg), ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"),
+def engine(srv: FakeServer, names: list[str], ledger: Ledger | None = None, finishing=False, **cfg) -> Engine:
+    eng = Engine(BotConfig(items=names, **cfg), ledger=ledger or Ledger(Path(tempfile.mkdtemp()) / "t.db"),
                  bridge_factory=lambda: srv, items=LIST)
+    eng.finishing = finishing
+    eng._adopt_leftovers()
     eng._sleep = srv.clock.sleep
     eng._ensure_connected()
     eng._reconcile()
@@ -294,6 +296,25 @@ def test_several_items_trade_at_once():
             return all(ln.cycles >= 1 for ln in eng.lanes)
         run(eng, srv, done)
         assert eng.errors == 0 and [ln.item for ln in eng.lanes] == names
+
+
+def test_finishing_up_with_nothing_chosen_sells_what_is_left_and_stops():
+    for leftover in (True, False):
+        with patched(Clock()) as clock:
+            srv = FakeServer(LIST.items, purse=300_000.0, clock=clock)
+            ledger = Ledger(Path(tempfile.mkdtemp()) / "t.db")
+            if leftover:                            # an earlier run, stopped while it held some and was buying more
+                eng = engine(srv, ["Enchanted Mithril"], ledger)
+                run(eng, srv, lambda: srv.fill(0.3) or eng.sells)
+                assert core.saved_states(ledger)
+            purse = srv.purse
+            srv.commands.clear()
+            eng = engine(srv, [], ledger, item="", finishing=True)
+            assert [ln.item for ln in eng.lanes] == ["Enchanted Mithril"] * leftover
+            run(eng, srv, lambda: srv.fill() or eng.stopping)
+            assert srv.orders == [] and srv.held("ENCHANTED_MITHRIL") == 0 and (srv.purse > purse) == leftover
+            assert all(c == "bz" or c == "bz Enchanted Mithril" for c in srv.commands), srv.commands    # (never "bz ")
+            assert {norm(i) for i in core.saved_states(ledger)} <= {"enchanted mithril"}
 
 
 def test_an_item_the_server_does_not_sell_is_dropped_and_the_others_share_its_coins():
