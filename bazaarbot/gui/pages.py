@@ -1,13 +1,16 @@
-"""The four pages: Dashboard (set up while stopped, watch while running), Settings, History, Log."""
+"""The three pages: Dashboard (set up while stopped, watch while running), Settings, History (with the log)."""
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import time
+from datetime import date
+from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QSyntaxHighlighter, QTextCharFormat
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat
 from PySide6.QtWidgets import (QAbstractItemView, QGridLayout, QHBoxLayout, QLabel, QListView, QListWidget,
                                QListWidgetItem, QPlainTextEdit, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
@@ -73,7 +76,7 @@ class TradeSetup(Card):
         self.count = text("", "small", "muted")
         self.all_btn = button("Tick all", "link")
         self.none_btn = button("Untick all", "link")
-        self.body.addLayout(hbox(self.count, None, self.all_btn, self.none_btn))
+        self.body.addLayout(hbox(self.count, None, self.all_btn, self.none_btn, spacing=16))
         chosen = {k for k in cfg.items if k in PRESETS}
         if not chosen:
             p = preset_for(cfg.item)
@@ -166,6 +169,8 @@ def cycle_cells(row: tuple) -> list[Cell]:
 
 
 class Dashboard(QWidget):
+    open_history = Signal(str)      # (the view: see HistoryPage)
+
     def __init__(self, cfg: BotConfig, ledger: Ledger):
         super().__init__()
         self.ledger = ledger
@@ -187,6 +192,9 @@ class Dashboard(QWidget):
         self.waiting.body.addWidget(self.plan)
         root.addWidget(self.waiting)
         self.recent = _fixed_height(Card("Recent cycles", flush=True))
+        self.all_cycles = button("All cycles", "link")
+        self.all_cycles.clicked.connect(lambda: self.open_history.emit("cycles"))
+        self.recent.head.addWidget(self.all_cycles)
         self.recent_table = Table(CYCLE_COLS, "Nothing yet: completed cycles appear here", fit=True)
         self.recent.body.addWidget(self.recent_table)
         root.addWidget(self.recent)
@@ -253,6 +261,9 @@ class Dashboard(QWidget):
         card.body.addWidget(self.chart, 1)
         row.addWidget(card, 3)
         card = Card("Activity")
+        self.full_log = button("Full log", "link")
+        self.full_log.clicked.connect(lambda: self.open_history.emit("log"))
+        card.head.addWidget(self.full_log)
         self.activity = QListWidget()
         self.activity.setWordWrap(True)
         self.activity.setResizeMode(QListView.ResizeMode.Adjust)
@@ -588,28 +599,116 @@ class SettingsPage(QWidget):
         self.test_result.show()
 
 
-# =========================================================================== history & log
+# =========================================================================== history
+
+LOG_LINE = re.compile(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d),\d{3} (\w+) +(.*)")      # (see setup_logging)
+
+
+def log_tail(path: Path, lines: int = 2000, size: int = 400_000) -> list[str]:
+    """The newest lines of the log file, with the previous file's if it has just been rotated."""
+    data = b""
+    for p in (path, path.with_name(path.name + ".1")):
+        try:
+            with p.open("rb") as f:
+                f.seek(max(0, f.seek(0, os.SEEK_END) - (size - len(data))))
+                data = f.read() + data
+        except OSError:
+            break
+        if len(data) >= size:
+            break
+    return data.decode("utf-8", "replace").splitlines()[-lines:]
+
+
+class _LogColors(QSyntaxHighlighter):
+    """The days bold, the times muted, warnings and errors in their colour."""
+
+    def highlightBlock(self, s: str) -> None:  # noqa: N802
+        if s[:1].isdigit() and s[2:3] == ":":
+            what = s[LogView.INDENT:]
+            parts = ((0, 8, "muted"), (LogView.INDENT, len(what),
+                                       "bad" if what.startswith("Error: ") else
+                                       "warn" if what.startswith("Warning: ") else None))
+        else:
+            parts = ((0, len(s), "muted" if s[:1].isspace() else None),)
+        for start, length, tone in parts:
+            f = QTextCharFormat()
+            f.setForeground(QColor(tone_color(tone)))
+            if s[:1].isalpha():
+                f.setFontWeight(QFont.Weight.Bold)
+            self.setFormat(start, length, f)
+
+
+class LogView(QPlainTextEdit):
+    """What the bot did, day by day, the newest at the bottom: the log file's last lines, then each new one."""
+    INDENT = 10                 # (where the messages start, after the time)
+
+    def __init__(self, path: Path):
+        super().__init__()
+        self.setReadOnly(True)
+        self.setMaximumBlockCount(5000)
+        self.setPlaceholderText("Nothing yet: what the bot does appears here")
+        self.colors = _LogColors(self.document())
+        theme.signals.changed.connect(self.colors.rehighlight)
+        self._day = ""
+        out: list[str] = []
+        for s in log_tail(path):
+            m = LOG_LINE.match(s)
+            if m:
+                out += self._lines(m[1], m[2], m[3], m[4])
+            elif out:                       # (the rest of a message, such as an error's traceback)
+                out.append(" " * self.INDENT + s)
+        self.setPlainText("\n".join(out))
+
+    def add(self, t: float, msg: str, level: str) -> None:
+        day, at = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)).split()
+        self.appendPlainText("\n".join(self._lines(day, at, level.upper(), msg)))
+
+    def _lines(self, day: str, at: str, level: str, msg: str) -> list[str]:
+        """The message as lines of text, under the name of its day if that is a new one."""
+        out = []
+        if day != self._day:
+            try:
+                d = date.fromisoformat(day)
+                out = [""] * bool(self._day) + [f"{d:%A} {d.day} {d:%B %Y}"]
+            except ValueError:
+                pass
+            self._day = day
+        tag = {"WARNING": "Warning: ", "ERROR": "Error: "}.get(level, "")
+        first, *rest = msg.splitlines() or [""]
+        return [*out, f"{at}  {tag}{first}", *(" " * self.INDENT + s for s in rest)]
+
+    def showEvent(self, ev) -> None:  # noqa: N802
+        super().showEvent(ev)
+        if not ev.spontaneous():            # (opened, not just uncovered)
+            QTimer.singleShot(0, lambda: self.verticalScrollBar().setValue(self.verticalScrollBar().maximum()))
+
 
 class HistoryPage(QWidget):
+    """Every completed cycle, every benchmark, and the log."""
+
     def __init__(self, ledger: Ledger):
         super().__init__()
         self.ledger = ledger
         root = QVBoxLayout(self)
         root.setContentsMargins(20, 16, 20, 20)
         root.setSpacing(12)
-        self.which = Segmented([("cycles", "Cycles", ""), ("bench", "Benchmarks", "Auto mode's results")], "cycles")
+        self.which = Segmented([("cycles", "Cycles", ""), ("bench", "Benchmarks", ""), ("log", "Log", "")], "cycles")
         self.summary = ElidedLabel("", tone="muted")
+        folder = button("Open data folder", "link", tip=str(DATA_DIR))
+        folder.clicked.connect(lambda: os.startfile(str(DATA_DIR)) if hasattr(os, "startfile") else None)
         names = QVBoxLayout()
         names.setSpacing(2)
         names.addWidget(text("History", "h1"))
         names.addWidget(self.summary)
-        head = hbox()
+        head = hbox(spacing=16)
         head.addLayout(names, 1)
-        head.addWidget(self.which, 0, Qt.AlignmentFlag.AlignBottom)
+        right = QWidget()
+        right.setLayout(hbox(folder, self.which, spacing=16))
+        head.addWidget(right, 0, Qt.AlignmentFlag.AlignBottom)
         root.addLayout(head)
 
         card = Card(flush=True)
-        self.tables = QStackedWidget()
+        self.views = QStackedWidget()
         self.cycles = Table(CYCLE_COLS, "No completed cycles yet")
         self.bench = Table([
             Col("Time", num=False), Col("Item", num=False, grow=True), Col("Result", num=False), Col("Minutes"),
@@ -620,19 +719,25 @@ class HistoryPage(QWidget):
                                   "benchmark.", extra=True),
             Col("Notes", num=False, grow=True),
         ], "No benchmarks yet: auto mode records them here")
-        self.tables.addWidget(self.cycles)
-        self.tables.addWidget(self.bench)
-        card.body.addWidget(self.tables)
+        self.log = LogView(DATA_DIR / "bot.log")
+        for view in (self.cycles, self.bench, self.log):
+            self.views.addWidget(view)
+        card.body.addWidget(self.views)
         root.addWidget(card, 1)
         self.which.changed.connect(self._switch)
 
     def _switch(self) -> None:
-        self.tables.setCurrentWidget(self.cycles if self.which.value() == "cycles" else self.bench)
+        which = self.which.value()
+        self.views.setCurrentWidget({"cycles": self.cycles, "bench": self.bench, "log": self.log}[which])
+        n, profit, bought, sold = self.ledger.totals()
+        self.summary.setText({
+            "cycles": f"{n:,} cycles · {coins(profit, sign=True)} coins profit · {int(bought):,} items bought, "
+                      f"{int(sold):,} sold",
+            "bench": "What each item earned when auto mode tried it",
+            "log": "What the bot did, newest at the bottom. Older lines are in bot.log in the data folder."}[which])
 
     def refresh(self) -> None:
-        n, profit, bought, sold = self.ledger.totals()
-        self.summary.setText(f"{n:,} cycles · {coins(profit, sign=True)} coins profit · {int(bought):,} items bought, "
-                             f"{int(sold):,} sold")
+        self._switch()
         self.cycles.fill([cycle_cells(r) for r in self.ledger.recent_cycles(500)])
         self.bench.fill([self._bench_cells(*r) for r in self.ledger.recent_bench(200)])
 
@@ -666,38 +771,3 @@ class HistoryPage(QWidget):
                 Cell(coins(profit, sign=True), sign_tone(profit)), Cell(coins(rate, sign=True), sign_tone(rate)),
                 Cell(f"{coins(share * capital)} ({share:.0%})" if share and capital else "–"),
                 Cell(note, "muted", tip=note)]
-
-
-class _Levels(QSyntaxHighlighter):
-    """Colours the log's warnings and errors."""
-
-    def highlightBlock(self, s: str) -> None:  # noqa: N802
-        tone = {"WARN ": "warn", "ERROR": "bad"}.get(s[9:14])
-        for start, length, t in ((0, 8, "muted"), (9, len(s), tone)):
-            f = QTextCharFormat()
-            f.setForeground(QColor(tone_color(t)))
-            self.setFormat(start, length, f)
-
-
-class LogPage(QWidget):
-    def __init__(self):
-        super().__init__()
-        root = QVBoxLayout(self)
-        root.setContentsMargins(20, 16, 20, 20)
-        root.setSpacing(12)
-        folder = button("Open data folder", tip=str(DATA_DIR))
-        clear = button("Clear", tip="Clears this view, not the log file")
-        root.addLayout(hbox(text("Log", "h1"), None, folder, clear))
-        self.text = QPlainTextEdit()
-        self.text.setReadOnly(True)
-        self.text.setMaximumBlockCount(5000)
-        self.text.setPlaceholderText("Everything the bot does while this window is open appears here.")
-        self.levels = _Levels(self.text.document())
-        root.addWidget(self.text, 1)
-        clear.clicked.connect(self.text.clear)
-        folder.clicked.connect(lambda: os.startfile(str(DATA_DIR)) if hasattr(os, "startfile") else None)
-        theme.signals.changed.connect(self.levels.rehighlight)
-
-    def add(self, t: float, msg: str, level: str) -> None:
-        tag = {"warning": "WARN ", "error": "ERROR"}.get(level, "     ")
-        self.text.appendPlainText(f"{clock(t)} {tag} {msg}")
