@@ -373,7 +373,8 @@ def test_with_the_real_engine():
         w.dash.trade.mode.buttons["all"].click()
         click(w.start_btn)
         wait(lambda: w.host.engine.cycles >= 4, 30.0, each=lambda: fill_all(fake))
-        assert w.detail.full_text().startswith(f"Trading {ITEM}, {SLUDGE}"), w.detail.full_text()
+        # The simulated engine can finish four cycles before the next dashboard refresh.
+        wait(lambda: w.detail.full_text().startswith(f"Trading {ITEM}, {SLUDGE}"))
         pump(gui.CLICK_GUARD)
         click(w.stop_btn)
         wait(lambda: not w.host.running)
