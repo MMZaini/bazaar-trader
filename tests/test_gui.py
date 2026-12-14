@@ -7,6 +7,7 @@ Run: python tests/test_gui.py   (or python -m pytest tests)
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import tempfile
 import time
@@ -28,6 +29,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel, QScrollArea  # noqa: E402
 
 import bazaarbot.gui.app as gui  # noqa: E402
+from bazaarbot.__main__ import setup_logging  # noqa: E402
 from bazaarbot.bridge import BridgeDisconnected  # noqa: E402
 from bazaarbot.engine.config import BotConfig  # noqa: E402
 from bazaarbot.engine.presets import PRESETS  # noqa: E402
@@ -460,7 +462,7 @@ def test_starting_without_minecraft():
         wait(lambda: w.pill.text() == "Running")
         assert not d.waiting.isVisible() and w.pause_btn.isVisible() and w.finish_btn.isVisible()
         assert w.host.engine.session_start > started + 0.2          # (a time limit doesn't count the wait)
-        log = w.log.text.toPlainText()
+        log = w.history.log.toPlainText()
         assert log.count("waiting for Minecraft with") >= 1 and "waiting for you to join" in log, log
 
         live = w.host.engine.session_start
@@ -569,10 +571,136 @@ def test_with_the_real_engine():
         rows = cells(w.history.cycles)
         assert len(rows) >= 2 and {r[1] for r in rows} <= {ITEM, SLUDGE}, rows
         assert "cycle" in w.dash.trade.tiles[MI].note + w.dash.trade.tiles[SL].note
-        assert "ERROR" not in w.log.text.toPlainText(), w.log.text.toPlainText()
+        assert "ERROR" not in w.history.log.toPlainText(), w.history.log.toPlainText()
     finally:
         w.close()                       # (stops the engine if it still runs)
         gui.Engine, gui.AutoPilot, gui.ask = FakeEngine, FakePilot, real
+
+
+# --------------------------------------------------------------------------- history
+
+LOG = TMP / "data" / "bot.log"
+
+
+def log_file(*lines: str) -> None:
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    LOG.write_bytes("\n".join(lines).encode() + b"\n")
+
+
+def test_dashboard_links_open_history():
+    w = window()
+    h = w.history
+    for link, view, shown in ((w.dash.full_log, "log", h.log), (w.dash.all_cycles, "cycles", h.cycles)):
+        w.tabs.button(0).setChecked(True)
+        link.click()                        # (Activity is only on screen during and after a session)
+        pump()
+        assert w.tabs.button(2).isChecked() and h.which.value() == view and shown.isVisible()
+    h.which.buttons["bench"].click()
+    assert h.bench.isVisible() and not h.cycles.isVisible() and "auto mode" in h.summary.full_text()
+    assert [b.text() for b in w.tabs.buttons()] == ["Dashboard", "Settings", "History"]
+    w.close()
+
+
+def test_log_is_still_there_after_a_restart():
+    log_file("cut off line", "2026-12-12 23:59:58,101 INFO    bought 5",
+             "2026-12-13 00:00:01,002 WARNING trying again", "2026-12-13 00:00:02,003 ERROR   it broke",
+             "Traceback (most recent call last):", "  File \"x.py\"")
+    with LOG.open("ab") as f:
+        f.write(b"2026-12-13 00:00:03,004 INFO    odd \xff byte\n9999-99-99 00:00:04,005 INFO    odd date\n")
+    w = window()
+    view = w.history.log
+    assert view.toPlainText().splitlines() == [
+        "Saturday 12 December 2026", "23:59:58  bought 5", "",
+        "Sunday 13 December 2026", "00:00:01  Warning: trying again", "00:00:02  Error: it broke",
+        "          Traceback (most recent call last):", "            File \"x.py\"", "00:00:03  odd \ufffd byte",
+        "00:00:04  odd date"]
+    colors = {}
+    b = view.document().begin()
+    while b.isValid():
+        colors[b.text()] = [(r.start, r.format.foreground().color().name()) for r in b.layout().formats()]
+        b = b.next()
+    c = theme.c
+    assert colors["00:00:01  Warning: trying again"] == [(0, c.muted), (10, c.warn)]
+    assert colors["00:00:02  Error: it broke"] == [(0, c.muted), (10, c.bad)]
+    assert colors["23:59:58  bought 5"] == [(0, c.muted), (10, c.text)]
+
+    w.on_event("log", {"msg": "sold 5\nfor 10", "t": time.time()})         # the first line of a new day, then more
+    w.on_event("log", {"msg": "sold 6", "t": time.time(), "level": "warning"})
+    new = view.toPlainText().splitlines()[10:]
+    assert new[0] == "" and new[1] == time.strftime("%A ") + str(time.localtime().tm_mday) + time.strftime(" %B %Y")
+    assert new[2].endswith("  sold 5") and new[3:] == ["          for 10", new[4]] and "  Warning: sold 6" in new[4]
+    w.close()
+    LOG.unlink()
+
+
+def test_engine_error_is_logged():
+    w = window()
+    real = FakeEngine.run
+    FakeEngine.run = lambda self: 1 / 0
+    try:
+        w.start()
+        wait(lambda: not w.host.running)
+        pump()
+        assert w.history.log.toPlainText().endswith("  Error: engine stopped by an error: division by zero")
+        assert w.start_btn.isVisible()
+    finally:
+        FakeEngine.run = real
+        w.close()
+
+
+def test_log_view_reads_what_the_app_writes():
+    logger = logging.getLogger("bazaarbot")
+    before = logger.handlers[:], logger.level
+    logger.handlers.clear()
+    setup_logging(console=False)
+    try:
+        w = window()
+        click(w.start_btn)
+        stop(w)
+        try:
+            raise ValueError("example")
+        except ValueError:
+            gui.log.exception("it broke")
+        w.close()
+        w = reopen()
+        day, start, broke, *trace = w.history.log.toPlainText().splitlines()
+        assert start.split("  ", 1)[1].startswith("starting: "), start
+        assert broke.endswith("  Error: it broke") and trace[-1] == " " * 10 + "ValueError: example"
+        w.close()
+    finally:
+        for h in logger.handlers:
+            h.close()
+        logger.handlers[:] = before[0]
+        logger.setLevel(before[1])
+        LOG.unlink()
+
+
+def test_long_log_opens_at_the_newest_line():
+    long = "a long message, " * 30
+    log_file(*(f"2026-12-13 10:{i // 60 % 60:02}:{i % 60:02},000 INFO    {i} {long}" for i in range(5000)))
+    old = LOG.with_name("bot.log.1")
+    w = window()
+    w.resize(900, 560)
+    view, bar = w.history.log, w.history.log.verticalScrollBar()
+    last = view.toPlainText().splitlines()
+    assert 500 < len(last) <= 2001 and last[-1][10:].startswith("4999 ") and last[1][10:].split()[0].isdigit()
+    w.open_history("log")
+    pump()
+    assert bar.value() == bar.maximum() > 0
+    w.on_event("log", {"msg": "next", "t": time.time()})        # follows
+    pump()
+    assert bar.value() == bar.maximum()
+    bar.setValue(3)
+    w.on_event("log", {"msg": "next", "t": time.time()})        # unless scrolled up
+    pump()
+    assert bar.value() == 3
+    w.close()
+
+    LOG.rename(old)                                             # just rotated: the file before fills it up
+    log_file("2026-12-14 08:00:00,000 INFO    after")
+    assert pages.log_tail(LOG)[-1].endswith("after") and len(pages.log_tail(LOG)) > 500
+    LOG.unlink()
+    old.unlink()
 
 
 # --------------------------------------------------------------------------- looks
@@ -606,7 +734,7 @@ def test_everything_fits():
     w = window(items=["onyx_flip"])
     w.resize(1280, 900)
     pump()
-    for i in range(4):
+    for i in range(3):
         w.tabs.button(i).setChecked(True)
         pump()
         for area in w.pages.currentWidget().findChildren(QScrollArea):
