@@ -19,7 +19,7 @@ from ..strategies import STRATEGIES
 from . import theme
 from .theme import set_tone, sign_tone, tone_color
 from .widgets import (Card, Cell, Choice, Col, ElidedLabel, EquityChart, ItemTile, Line, Number, Segmented, Stat, Steps,
-                      Table, button, clock, clock_full, coins, compact, duration, hbox, price, text)
+                      Switch, Table, button, clock, clock_full, coins, compact, duration, hbox, price, text)
 
 TICK = 0.1
 
@@ -456,10 +456,10 @@ class SettingsPage(QWidget):
         # --- Minecraft
         g = self._group(root, "Minecraft")
         self.open_method = Choice([("command", "/bz command"), ("npc", "Right-click the Bazaar NPC")], cfg.open_method)
-        self.open_help = self._row(g, "Open the bazaar with", " ", self.open_method)
+        self.open_help = self._row(g.body, "Open the bazaar with", " ", self.open_method)
         self.test_btn = button("Test (places no orders)", tip="Opens the first ticked item's bazaar page, reads its "
                                "order book and your purse, then closes it.")
-        self.conn_label = self._row(g, "Connection", "Checking…", self.test_btn)
+        self.conn_label = self._row(g.body, "Connection", "Checking…", self.test_btn)
         self.test_result = text("", "small", "muted", wrap=True)
         self.test_result.hide()
         self.test_result.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -471,33 +471,43 @@ class SettingsPage(QWidget):
         self.check = Number(5, 120, cfg.check_interval_s, " s")
         self.check.setToolTip("Sooner keeps the orders on top more of the time; with several items the checks queue for "
                               "the one bazaar screen (see Check delay on the Dashboard).")
-        self._row(g, "Check orders every", "Compares each order with the market and reprices it when overtaken.",
+        self._row(g.body, "Check orders every", "Compares each order with the market and reprices it when overtaken.",
                   self.check)
 
-        # --- stop conditions
+        # --- stop conditions: greyed while the switch is off, but kept
         g = self._group(root, "Stop automatically")
+        self.stop_on = Switch("Stop automatically", cfg.stop_enabled)
+        self.stop_help = text("", "small", "muted")
+        g.head.insertWidget(1, self.stop_on)
+        g.head.addWidget(self.stop_help)
+        self.limits = QWidget()
+        limits = QVBoxLayout(self.limits)
+        limits.setContentsMargins(0, 0, 0, 0)
+        limits.setSpacing(0)
+        g.body.addWidget(self.limits)
         self.stop_min = Number(0, 100_000, cfg.stop_after_min, " min", off=True)
         self.stop_profit = Number(0, 2_000_000_000, cfg.stop_profit, " coins", off=True)
         self.stop_loss = Number(0, 2_000_000_000, cfg.stop_loss, " coins", off=True)
         self.stop_cycles = Number(0, 100_000, cfg.stop_cycles, " cycles", off=True)
-        self._row(g, "After running for", "", self.stop_min)
-        self._row(g, "When the profit reaches", "", self.stop_profit)
-        self._row(g, "When the loss reaches", "", self.stop_loss)
-        self._row(g, "After completing", "", self.stop_cycles)
+        self._row(limits, "After running for", "", self.stop_min)
+        self._row(limits, "When the profit reaches", "", self.stop_profit)
+        self._row(limits, "When the loss reaches", "", self.stop_loss)
+        self._row(limits, "After completing", "", self.stop_cycles)
         self.limit_action = Choice([("finish", "Sell everything, then stop"), ("stop", "Stop, leave orders open")],
                                    cfg.limit_action)
-        self.limit_help = self._row(g, "Then", " ", self.limit_action)
+        self.limit_help = self._row(limits, "Then", " ", self.limit_action)
 
         # --- appearance (never locked)
         g = self._group(root, "Appearance")
         self.theme = Segmented([("system", "System", "Same as Windows"), ("light", "Light", ""), ("dark", "Dark", "")],
                                theme_mode)
-        self._row(g, "Theme", "", self.theme)
+        self._row(g.body, "Theme", "", self.theme)
 
-        self.inputs = (self.open_method, self.check, self.stop_min, self.stop_profit, self.stop_loss, self.stop_cycles,
-                       self.limit_action)
+        self.inputs = (self.open_method, self.check, self.stop_on, self.stop_min, self.stop_profit, self.stop_loss,
+                       self.stop_cycles, self.limit_action)
         for w in self.inputs:
-            (w.currentIndexChanged if isinstance(w, Choice) else w.valueChanged).connect(self._edited)
+            (w.currentIndexChanged if isinstance(w, Choice) else w.toggled if isinstance(w, Switch) else
+             w.valueChanged).connect(self._edited)
         self.theme.changed.connect(lambda: self.theme_changed.emit(self.theme.value()))
         self._explain()
 
@@ -510,9 +520,9 @@ class SettingsPage(QWidget):
         return g
 
     @staticmethod
-    def _row(g: Card, title: str, note: str, control: QWidget) -> QLabel:
+    def _row(rows: QVBoxLayout, title: str, note: str, control: QWidget) -> QLabel:
         """A setting: its name and what it does on the left, the control on the right. Returns the note."""
-        g.body.addWidget(Line())
+        rows.addWidget(Line())
         names = QVBoxLayout()
         names.setSpacing(1)
         names.addWidget(text(title))
@@ -523,7 +533,7 @@ class SettingsPage(QWidget):
         lay = hbox(spacing=24, margins=(16, 7, 16, 7))
         lay.addLayout(names, 1)
         lay.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
-        g.body.addLayout(lay)
+        rows.addLayout(lay)
         return label
 
     def _explain(self) -> None:
@@ -531,6 +541,12 @@ class SettingsPage(QWidget):
                                 "npc": "Stand within 4 blocks of the Bazaar NPC."}[self.open_method.currentData()])
         self.limit_help.setText({"finish": "Sells as usual, never below break-even.",
                                  "stop": "The next start picks the orders up."}[self.limit_action.currentData()])
+        on = self.stop_on.isChecked()
+        any_set = any(n.value() for n in (self.stop_min, self.stop_profit, self.stop_loss, self.stop_cycles))
+        self.limits.setEnabled(on)
+        self.stop_help.setText("Runs until you press Stop" if not on else "Stops at whichever comes first" if any_set
+                               else "Set at least one limit")
+        set_tone(self.stop_help, "warn" if on and not any_set else "muted")
 
     def _edited(self) -> None:
         self._explain()
@@ -541,6 +557,7 @@ class SettingsPage(QWidget):
         c = self.cfg
         c.open_method = self.open_method.currentData()
         c.check_interval_s = float(self.check.value())
+        c.stop_enabled = self.stop_on.isChecked()
         c.stop_after_min = float(self.stop_min.value())
         c.stop_profit = float(self.stop_profit.value())
         c.stop_loss = float(self.stop_loss.value())

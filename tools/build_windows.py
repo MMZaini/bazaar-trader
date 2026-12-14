@@ -35,9 +35,7 @@ def build():
         "--name", "BazaarTrader", "--onefile", "--windowed", "--noupx", "--noconfirm",
         "--paths", str(ROOT), "--distpath", str(dist), "--specpath", str(ROOT / "build"),
         "--workpath", str(ROOT / "build"), "--icon", str(assets / "icon.png"),
-        "--add-data", f"{notices}:.",
-        *[arg for name in ("icon.png", "chevron-light.svg", "chevron-dark.svg")
-          for arg in ("--add-data", f"{assets / name}:bazaarbot/gui/assets")],
+        "--add-data", f"{notices}:.", "--add-data", f"{assets}:bazaarbot/gui/assets",
         str(ROOT / "tools/desktop.py"),
     ])
 

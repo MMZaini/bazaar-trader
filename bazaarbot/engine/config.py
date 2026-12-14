@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -14,6 +15,20 @@ DATA_DIR = ROOT / "data"
 
 
 AUTO_SAVED = ("enabled", "keep")   # the auto settings kept in bot.json (see AutoConfig)
+LIMITS = ("stop_after_min", "stop_profit", "stop_loss", "stop_cycles")
+
+
+def write_json(path: Path, data: dict) -> None:
+    """Replace the file in one step, so a crash while saving leaves the old settings rather than half a file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(data, indent=2)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    try:
+        os.replace(tmp, path)
+    except PermissionError:             # (Windows: another program has the file open)
+        path.write_text(text, encoding="utf-8")
+        tmp.unlink(missing_ok=True)
 
 
 @dataclass
@@ -49,6 +64,7 @@ class BotConfig:
     default_tax_pct: float = 1.25     # used only if the server doesn't show "Current tax"
     cooldown_retry_s: float = 15.0
     order_options_button: int = 1
+    stop_enabled: bool = False        # whether the limits below apply (they are kept while it is off)
     stop_after_min: float = 0.0       # 0 = no limit
     stop_profit: float = 0.0          # stop once session profit >= this (0 = off)
     stop_loss: float = 0.0            # stop once session loss >= this (0 = off)
@@ -70,11 +86,10 @@ class BotConfig:
         data = json.loads(path.read_text(encoding="utf-8"))
         auto = AutoConfig(**{k: v for k, v in (data.pop("auto", None) or {}).items() if k in AUTO_SAVED})
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+        known.setdefault("stop_enabled", any(known.get(k) for k in LIMITS))     # (saved before the switch existed)
         return cls(**known, auto=auto)
 
     def save(self, path: Path | None = None) -> None:
-        path = path or CONFIG_DIR / "bot.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
         data = asdict(self)
         data["auto"] = {k: v for k, v in data["auto"].items() if k in AUTO_SAVED}
-        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        write_json(path or CONFIG_DIR / "bot.json", data)

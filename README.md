@@ -22,7 +22,7 @@ Use a private test server with a compatible Bazaar where the owner explicitly al
    - **With an active Booster Cookie**, stand somewhere safe and select **`/bz` command**.
    - **Without a cookie**, stand right in front of the Bazaar NPC (within four blocks), close chat and menus, then select **Right-click the Bazaar NPC**.
 4. **Choose items on the Dashboard.** Use **Trade all ticked** to split capital equally or **Auto: find the best** to benchmark items with live orders.
-5. **Test the connection.** In **Settings**, click **Test (places no orders)**. Check the prices and your purse, then set any session limits under **Stop automatically**.
+5. **Test the connection.** In **Settings**, click **Test (places no orders)**. Check the prices and your purse. To limit a session by time, profit, loss or cycles, switch on **Stop automatically**.
 6. **Press Start** to trade and track orders, positions and profit on the dashboard. Both modes lock Minecraft input and can manage orders you placed manually for the selected items.
 
 **Pause** returns control of Minecraft. **Stop** leaves orders open. **Finish up** cancels open buys and sells remaining stock before stopping. It may wait for prices to recover to break-even.

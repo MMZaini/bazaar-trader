@@ -200,7 +200,7 @@ def line_icon(name: str, color: str, color_on: str | None = None, size: int = 16
 # --------------------------------------------------------------------------- stylesheet
 
 def stylesheet(p: Palette) -> str:
-    chevron = (ASSETS / f"chevron-{p.name}.svg").as_posix()
+    chevron, chevron_off = ((ASSETS / f"chevron-{p.name}{end}.svg").as_posix() for end in ("", "-off"))
     tones = "\n".join(f'QLabel[tone="{t}"] {{ color: {col}; }}\n'
                       f'QLabel#dot[tone="{t}"] {{ background: {col}; }}\n'
                       f'QLabel#pill[tone="{t}"] {{ background: {mix(p.surface, col, 0.12)}; }}\n'
@@ -228,6 +228,7 @@ QLabel#value {{ font-family: "Segoe UI Variable Display", "Segoe UI"; font-size:
 QLabel#small {{ font-size: 9pt; }}
 QLabel#dot {{ border-radius: 4px; }}
 {tones}
+QLabel:disabled {{ color: {p.disabled}; }}
 
 /* buttons */
 QPushButton {{ background: {p.surface}; border: 1px solid {p.border_strong}; border-radius: 3px; padding: 6px 12px; }}
@@ -260,6 +261,7 @@ QSpinBox:disabled, QComboBox:disabled {{ color: {p.disabled}; border-color: {p.b
 QComboBox {{ min-height: 20px; combobox-popup: 0; }}
 QComboBox::drop-down {{ border: none; width: 28px; }}
 QComboBox::down-arrow {{ image: url("{chevron}"); width: 12px; height: 12px; }}
+QComboBox::down-arrow:disabled {{ image: url("{chevron_off}"); }}
 QComboBoxPrivateContainer {{ background: {p.surface}; border: none; }}
 QComboBox QAbstractItemView {{ background: {p.surface}; border: 1px solid {p.border_strong}; outline: 0; }}
 QComboBox QAbstractItemView::item {{ min-height: 30px; padding: 0 8px; color: {p.text}; }}
