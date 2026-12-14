@@ -16,9 +16,9 @@
 
 Use a private test server with a compatible Bazaar where the owner explicitly allows automation.
 
-1. **Install the mod.** Set up [Fabric Loader 0.20.1](https://fabricmc.net/use/installer/) for Minecraft Java 26.4 in a separate game directory. Put [Fabric API 0.169.3](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.169.3+26.4/fabric-api-0.169.3+26.4.jar) and [Bazaar Bridge](https://github.com/MMZaini/bazaar-trader/releases/download/v0.3.0/bazaarbridge-0.3.0.jar) in that profile’s `mods/` folder.
+1. **Install the mod.** Set up [Fabric Loader 0.20.1](https://fabricmc.net/use/installer/) for Minecraft Java 26.4 in a separate game directory. Put [Fabric API 0.169.3](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.169.3+26.4/fabric-api-0.169.3+26.4.jar) and [Bazaar Bridge](https://github.com/MMZaini/bazaar-trader/releases/download/v0.4.0/bazaarbridge-0.3.0.jar) in that profile’s `mods/` folder.
 2. **Join the test server** with the Fabric profile. Keep Minecraft open and unminimized.
-3. **Open [BazaarTrader.exe](https://github.com/MMZaini/bazaar-trader/releases/download/v0.3.0/BazaarTrader.exe)** from a writable folder on Windows x64. Python is included. In **Settings → Minecraft**, choose how to open the Bazaar.
+3. **Open [BazaarTrader.exe](https://github.com/MMZaini/bazaar-trader/releases/download/v0.4.0/BazaarTrader.exe)** from a writable folder on Windows x64. Python is included. In **Settings → Minecraft**, choose how to open the Bazaar.
    - **With an active Booster Cookie**, stand somewhere safe and select **`/bz` command**.
    - **Without a cookie**, stand right in front of the Bazaar NPC (within four blocks), close chat and menus, then select **Right-click the Bazaar NPC**.
 4. **Choose items on the Dashboard.** Use **Trade all ticked** to split capital equally or **Auto: find the best** to benchmark items with live orders.
