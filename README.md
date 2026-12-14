@@ -1,23 +1,39 @@
-# Bazaar Trader
+<p align="center">
+  <img src="bazaarbot/gui/assets/icon.png" width="160" height="160" alt="Bazaar Trader">
+</p>
 
-An automated trading system for the player-driven Bazaar in Hypixel SkyBlock. A Python engine reads the live order book through a local Fabric mod, sizes positions against available capital and executes orders in game.
+<h1 align="center">Bazaar Trader</h1>
 
-This started as a Python flip calculator I built as a kid with the Hypixel API. Finding wide spreads was easy. The harder question was which orders would fill fast enough to make the best use of my coins.
+<p align="center">An automated trading bot for the SkyBlock Bazaar. A Python engine reads the live order book through a Fabric mod, sizes positions based on available capital and executes trades in game.</p>
 
-[![CI](https://github.com/MMZaini/bazaar-trader/actions/workflows/ci.yml/badge.svg)](https://github.com/MMZaini/bazaar-trader/actions/workflows/ci.yml)
+<hr>
 
-| Download | Requirements | Purpose |
-| --- | --- | --- |
-| [BazaarTrader.exe](https://github.com/MMZaini/bazaar-trader/releases/download/v0.3.0/BazaarTrader.exe) | Windows x64 | Portable dashboard and trading engine, Python included |
-| [bazaarbridge-0.3.0.jar](https://github.com/MMZaini/bazaar-trader/releases/download/v0.3.0/bazaarbridge-0.3.0.jar) | Minecraft Java 26.4, Fabric Loader and Fabric API | Reads menus and submits orders through the client |
+> [!WARNING]
+> **Built for educational purposes only. Do not use this bot on the public Hypixel server.**
+> [Hypixel prohibits automated actions](https://support.hypixel.net/hc/en-us/articles/4508088842898-Hypixel-SkyBlock-Rules). Using this bot there can get your account banned.
 
-> Use only on servers that explicitly allow automation. [Hypixel prohibits automated actions](https://support.hypixel.net/hc/en-us/articles/4508088842898-Hypixel-SkyBlock-Rules) and can ban accounts.
+## Quick start
+
+Use a private test server with a compatible Bazaar where the owner explicitly allows automation.
+
+1. **Install the mod.** Set up [Fabric Loader 0.20.1](https://fabricmc.net/use/installer/) for Minecraft Java 26.4 in a separate game directory. Put [Fabric API 0.169.3](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.169.3+26.4/fabric-api-0.169.3+26.4.jar) and [Bazaar Bridge](https://github.com/MMZaini/bazaar-trader/releases/download/v0.3.0/bazaarbridge-0.3.0.jar) in that profile’s `mods/` folder.
+2. **Join the test server** with the Fabric profile. Keep Minecraft open and unminimized.
+3. **Open [BazaarTrader.exe](https://github.com/MMZaini/bazaar-trader/releases/download/v0.3.0/BazaarTrader.exe)** from a writable folder on Windows x64. Python is included. In **Settings → Minecraft**, choose how to open the Bazaar.
+   - **With an active Booster Cookie**, stand somewhere safe and select **`/bz` command**.
+   - **Without a cookie**, stand right in front of the Bazaar NPC (within four blocks), close chat and menus, then select **Right-click the Bazaar NPC**.
+4. **Choose items on the Dashboard.** Use **Trade all ticked** to split capital equally or **Auto: find the best** to benchmark items with live orders.
+5. **Test the connection.** In **Settings**, click **Test (places no orders)**. Check the prices and your purse, then set any session limits under **Stop automatically**.
+6. **Press Start** to trade and track orders, positions and profit on the dashboard. Both modes lock Minecraft input and can manage orders you placed manually for the selected items.
+
+**Pause** returns control of Minecraft. **Stop** leaves orders open. **Finish up** cancels open buys and sells remaining stock before stopping. It may wait for prices to recover to break-even.
 
 ![Bazaar Trader dashboard showing positions, open orders, realized profit and equity with simulated data](docs/dashboard.png)
 
 *Dashboard preview with simulated trades.*
 
 ## Trading strategy
+
+This started as a Python flip calculator I built as a kid with the Hypixel API. Finding wide spreads was easy. The harder question was which orders would fill fast enough to make the best use of my coins.
 
 - **Pricing** excludes the bot’s own orders and quotes one tick (0.1 coins) inside each side of the spread. The engine checks the margin after tax before buying.
 - **Position sizing** splits capital equally across selected items. Each item’s budget accounts for stock at cost and coins in open buys. The default cap is two inventories per buy run.
@@ -26,16 +42,9 @@ This started as a Python flip calculator I built as a kid with the Hypixel API. 
 
 During a peak hour, the ledger recorded **31.6 million coins in realized profit** across 13 completed cycles and four items. Results depend on capital, spreads and fill times.
 
-## Quick start
-
-1. Install [Fabric Loader 0.20.1](https://fabricmc.net/use/installer/) for Minecraft 26.4 in a separate game directory. Put [Fabric API 0.169.3](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.169.3+26.4/fabric-api-0.169.3+26.4.jar) and the **Bazaar Bridge** JAR in its `mods/` folder.
-2. Launch that profile and join a compatible server. Keep Minecraft open and unminimized. Run `BazaarTrader.exe` from a writable folder.
-3. Select items on **Dashboard**. Under **Settings**, choose `/bz` or the nearby Bazaar NPC, then press **Test (places no orders)** to check prices and your purse.
-4. Set any session limits, then press **Start**. Both modes place in-game orders and lock game input. **Pause** restores game input. **Stop** leaves orders open. **Finish up** cancels outstanding buys and sells remaining stock, which can take time.
-
-The engine can manage existing orders for the same items, including orders placed by hand. Settings and the SQLite ledger live in `config/` and `data/` beside the EXE. Keep both folders when updating.
-
 ## Development
+
+[![CI](https://github.com/MMZaini/bazaar-trader/actions/workflows/ci.yml/badge.svg)](https://github.com/MMZaini/bazaar-trader/actions/workflows/ci.yml)
 
 With Python 3.14 in a virtual environment and JDK 25 on Windows, run the following from the repository root.
 
@@ -47,3 +56,5 @@ python -m bazaarbot gui
 ```
 
 The tests run without Minecraft. See the [developer guide](docs/development.md) for the CLI, strategy code, bridge protocol and portable build.
+
+Settings and the SQLite ledger live in `config/` and `data/` beside the EXE. Keep both folders when updating.
