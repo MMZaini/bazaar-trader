@@ -37,7 +37,7 @@ def setup_logging(console: bool = True) -> None:
 
 
 def run(argv: list[str]) -> int:
-    from .engine.config import BotConfig
+    from .engine.config import LIMITS, BotConfig
     from .engine.core import Engine
     from .engine.presets import PRESETS, apply_preset, ticked
     from .strategies import STRATEGIES
@@ -77,6 +77,10 @@ def run(argv: list[str]) -> int:
     if a.max_qty:
         params["max_qty"] = a.max_qty
     cfg.strategy_params = params
+    if (a.minutes or a.cycles) and not cfg.stop_enabled:
+        for k in LIMITS:                # the app's limits are switched off: only the ones given here apply
+            setattr(cfg, k, 0)
+        cfg.stop_enabled = True
     if a.minutes:
         cfg.stop_after_min = a.minutes
     if a.cycles:

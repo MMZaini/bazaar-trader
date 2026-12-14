@@ -2252,6 +2252,8 @@ class Engine:
 
     def _check_stop_conditions(self) -> bool:
         cfg = self.cfg
+        if not cfg.stop_enabled:
+            return False
         reason = None
         if cfg.stop_after_min and time.time() - self.session_start >= cfg.stop_after_min * 60:
             reason = f"time limit ({cfg.stop_after_min:g} min)"
