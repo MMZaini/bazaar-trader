@@ -1,0 +1,19 @@
+{
+	"required": true,
+	"package": "dev.bazaarbot.bridge.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"AbstractSignEditScreenAccessor",
+		"ClientPacketListenerMixin",
+		"GuiMixin",
+		"KeyboardHandlerMixin",
+		"MouseHandlerMixin",
+		"TextDisplayAccessor"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

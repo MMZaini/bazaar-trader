@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "bazaarbridge",
+	"version": "${version}",
+	"name": "Bazaar Bridge",
+	"description": "Local client API for Bazaar Trader. Reads market menus, inventory and fills, and submits orders in game.",
+	"authors": ["MMZaini"],
+	"contact": {
+		"sources": "https://github.com/MMZaini/bazaar-trader",
+		"issues": "https://github.com/MMZaini/bazaar-trader/issues"
+	},
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["dev.bazaarbot.bridge.BridgeMod"]
+	},
+	"mixins": [
+		{ "config": "bazaarbridge.mixins.json", "environment": "client" }
+	],
+	"depends": {
+		"fabricloader": ">=0.20.0",
+		"minecraft": "~26.4",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

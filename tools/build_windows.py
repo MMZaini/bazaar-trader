@@ -1,0 +1,46 @@
+"""Build a standalone Windows GUI and its third-party notices from the repository root."""
+
+import sys
+from importlib.metadata import distribution
+from pathlib import Path
+
+import PyInstaller.__main__
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def build():
+    if sys.platform != "win32" or sys.maxsize <= 2**32:
+        raise SystemExit("Use 64-bit Python on Windows.")
+    dist = ROOT / "dist"
+    dist.mkdir(exist_ok=True)
+    notices = dist / "THIRD-PARTY-NOTICES.txt"
+    pyinstaller = distribution("pyinstaller")
+    bootloader_license = next(p for p in pyinstaller.files if p.name == "COPYING.txt" and "licenses" in p.parts)
+    notices.write_text("\n\n".join([
+        "Bazaar Trader for Windows\n"
+        "Qt, PySide6 and Shiboken are distributed under the GNU LGPL v3.\n"
+        "Copyright The Qt Company Ltd. and contributors.\n"
+        "https://download.qt.io/archive/qt/\n"
+        "https://code.qt.io/cgit/pyside/pyside-setup.git/\n"
+        "To rebuild with different shared libraries, install the replacement packages in the\n"
+        "build environment and run python tools/build_windows.py from the source tree.",
+        (ROOT / "tools/licenses/LGPL-3.0-only.txt").read_text(encoding="utf-8"),
+        "Python\n" + (Path(sys.base_prefix) / "LICENSE.txt").read_text(encoding="utf-8"),
+        bootloader_license.read_text(encoding="utf-8"),
+    ]), encoding="utf-8")
+
+    assets = ROOT / "bazaarbot/gui/assets"
+    PyInstaller.__main__.run([
+        "--name", "BazaarTrader", "--onefile", "--windowed", "--noupx", "--noconfirm",
+        "--paths", str(ROOT), "--distpath", str(dist), "--specpath", str(ROOT / "build"),
+        "--workpath", str(ROOT / "build"), "--icon", str(assets / "icon.png"),
+        "--add-data", f"{notices}:.",
+        *[arg for name in ("icon.png", "chevron-light.svg", "chevron-dark.svg")
+          for arg in ("--add-data", f"{assets / name}:bazaarbot/gui/assets")],
+        str(ROOT / "tools/desktop.py"),
+    ])
+
+
+if __name__ == "__main__":
+    build()

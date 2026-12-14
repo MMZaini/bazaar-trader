@@ -1,0 +1,1560 @@
+{
+  "main": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Bazaar ➜ Mining",
+      "type": "container",
+      "rows": 6
+    },
+    "container": {
+      "totalSlots": 90,
+      "size": 54,
+      "slots": [
+        {
+          "i": 0,
+          "name": "Farming",
+          "lore": [
+            "Category",
+            "",
+            "Click to view!"
+          ],
+          "id": "minecraft:golden_hoe"
+        },
+        {
+          "i": 9,
+          "name": "Mining",
+          "lore": [
+            "Category",
+            "",
+            "Currently viewing!"
+          ],
+          "id": "minecraft:diamond_pickaxe"
+        },
+        {
+          "i": 11,
+          "name": "Cobblestone",
+          "lore": [
+            "2 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:cobblestone"
+        },
+        {
+          "i": 12,
+          "name": "Coal",
+          "lore": [
+            "4 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:coal"
+        },
+        {
+          "i": 13,
+          "name": "Copper",
+          "lore": [
+            "3 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:paper"
+        },
+        {
+          "i": 14,
+          "name": "Iron",
+          "lore": [
+            "3 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:iron_ingot"
+        },
+        {
+          "i": 15,
+          "name": "Gold",
+          "lore": [
+            "3 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:gold_ingot"
+        },
+        {
+          "i": 16,
+          "name": "Diamond",
+          "lore": [
+            "4 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:diamond"
+        },
+        {
+          "i": 18,
+          "name": "Combat",
+          "lore": [
+            "Category",
+            "",
+            "Click to view!"
+          ],
+          "id": "minecraft:iron_sword"
+        },
+        {
+          "i": 20,
+          "name": "Lapis",
+          "lore": [
+            "3 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:lapis_lazuli"
+        },
+        {
+          "i": 21,
+          "name": "Emerald",
+          "lore": [
+            "3 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:emerald"
+        },
+        {
+          "i": 22,
+          "name": "Redstone",
+          "lore": [
+            "3 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:redstone"
+        },
+        {
+          "i": 23,
+          "name": "Obsidian",
+          "lore": [
+            "2 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:obsidian"
+        },
+        {
+          "i": 24,
+          "name": "End Stone",
+          "lore": [
+            "2 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:end_stone"
+        },
+        {
+          "i": 25,
+          "name": "Flint & Gravel",
+          "lore": [
+            "3 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:gravel"
+        },
+        {
+          "i": 27,
+          "name": "Woods & Fishes",
+          "lore": [
+            "Category",
+            "",
+            "Click to view!"
+          ],
+          "id": "minecraft:fishing_rod"
+        },
+        {
+          "i": 29,
+          "name": "Sand",
+          "lore": [
+            "3 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:sand"
+        },
+        {
+          "i": 30,
+          "name": "Ice",
+          "lore": [
+            "5 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:ice"
+        },
+        {
+          "i": 31,
+          "name": "Snow",
+          "lore": [
+            "3 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:snow_block"
+        },
+        {
+          "i": 32,
+          "name": "Hard Stone",
+          "lore": [
+            "3 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:stone"
+        },
+        {
+          "i": 33,
+          "name": "Gemstones",
+          "lore": [
+            "12 products",
+            "",
+            "Rare minerals found from mining that",
+            "enhance your items.",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:paper"
+        },
+        {
+          "i": 34,
+          "name": "Goblin Eggs",
+          "lore": [
+            "5 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:paper"
+        },
+        {
+          "i": 36,
+          "name": "Oddities",
+          "lore": [
+            "Category",
+            "",
+            "Click to view!"
+          ],
+          "id": "minecraft:enchanting_table"
+        },
+        {
+          "i": 38,
+          "name": "Dwarven Mines",
+          "lore": [
+            "9 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 39,
+          "name": "Forge",
+          "lore": [
+            "8 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:furnace"
+        },
+        {
+          "i": 40,
+          "name": "Crystal Hollows",
+          "lore": [
+            "16 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:player_head"
+        },
+        {
+          "i": 41,
+          "name": "Crimson Isle",
+          "lore": [
+            "6 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:player_head"
+        },
+        {
+          "i": 42,
+          "name": "Glacite Tunnels",
+          "lore": [
+            "16 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:paper"
+        },
+        {
+          "i": 43,
+          "name": "Fossils",
+          "lore": [
+            "8 products",
+            "",
+            "",
+            "Click to view products!"
+          ],
+          "id": "minecraft:paper"
+        },
+        {
+          "i": 45,
+          "name": "Search",
+          "lore": [
+            "Find products by name!",
+            "",
+            "Click to search!"
+          ],
+          "id": "minecraft:oak_sign"
+        },
+        {
+          "i": 47,
+          "name": "Sell Inventory Now",
+          "lore": [
+            "Instantly sell any items in your",
+            "inventory that can be sold on the",
+            "Bazaar.",
+            "",
+            "You don't have anything to sell!"
+          ],
+          "id": "minecraft:chest"
+        },
+        {
+          "i": 49,
+          "name": "Close",
+          "lore": [],
+          "id": "minecraft:barrier"
+        },
+        {
+          "i": 50,
+          "name": "Manage Orders",
+          "lore": [
+            "Orders: 2",
+            "",
+            "Escrow: 244,352 coins",
+            "",
+            "You have 1,726.2 coins to claim!",
+            "",
+            "Click to manage!"
+          ],
+          "id": "minecraft:book"
+        },
+        {
+          "i": 52,
+          "name": "Bazaar Settings",
+          "lore": [
+            "View and edit your Bazaar settings.",
+            "",
+            "Click to view!"
+          ],
+          "id": "minecraft:redstone_torch"
+        }
+      ]
+    }
+  },
+  "search": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Bazaar ➜ \"Enchanted Mithril\"",
+      "type": "container",
+      "rows": 6
+    },
+    "container": {
+      "totalSlots": 90,
+      "size": 54,
+      "slots": [
+        {
+          "i": 0,
+          "name": "Farming",
+          "lore": [
+            "Category",
+            "",
+            "Click to view!"
+          ],
+          "id": "minecraft:golden_hoe"
+        },
+        {
+          "i": 9,
+          "name": "Mining",
+          "lore": [
+            "Category",
+            "",
+            "Currently viewing!"
+          ],
+          "id": "minecraft:diamond_pickaxe"
+        },
+        {
+          "i": 11,
+          "name": "Enchanted Mithril",
+          "lore": [
+            "Rare commodity",
+            "",
+            "Buy price: 1,746 coins",
+            "Sell price: 1,527 coins",
+            "",
+            "Click to view details!"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 18,
+          "name": "Combat",
+          "lore": [
+            "Category",
+            "",
+            "Click to view!"
+          ],
+          "id": "minecraft:iron_sword"
+        },
+        {
+          "i": 27,
+          "name": "Woods & Fishes",
+          "lore": [
+            "Category",
+            "",
+            "Click to view!"
+          ],
+          "id": "minecraft:fishing_rod"
+        },
+        {
+          "i": 36,
+          "name": "Oddities",
+          "lore": [
+            "Category",
+            "",
+            "Click to view!"
+          ],
+          "id": "minecraft:enchanting_table"
+        },
+        {
+          "i": 45,
+          "name": "Search",
+          "lore": [
+            "Find products by name!",
+            "",
+            "Query: Enchanted Mithril",
+            "",
+            "Right-Click to clear!",
+            "Click to edit filter!"
+          ],
+          "id": "minecraft:oak_sign"
+        },
+        {
+          "i": 47,
+          "name": "Sell Inventory Now",
+          "lore": [
+            "Instantly sell any items in your",
+            "inventory that can be sold on the",
+            "Bazaar.",
+            "",
+            "You don't have anything to sell!"
+          ],
+          "id": "minecraft:chest"
+        },
+        {
+          "i": 49,
+          "name": "Go Back",
+          "lore": [
+            "Cancels the Search"
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 50,
+          "name": "Manage Orders",
+          "lore": [
+            "Orders: 1",
+            "",
+            "Click to manage!"
+          ],
+          "id": "minecraft:book"
+        },
+        {
+          "i": 52,
+          "name": "Bazaar Settings",
+          "lore": [
+            "View and edit your Bazaar settings.",
+            "",
+            "Click to view!"
+          ],
+          "id": "minecraft:redstone_torch"
+        }
+      ]
+    }
+  },
+  "product": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Dwarven Mines ➜ Enchanted Mithr",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 10,
+          "name": "Buy Instantly",
+          "lore": [
+            "Enchanted Mithril",
+            "",
+            "Price per unit: 1,745.8 coins",
+            "Stack price: 111,738 coins",
+            "",
+            "Click to pick amount!"
+          ],
+          "id": "minecraft:golden_horse_armor"
+        },
+        {
+          "i": 11,
+          "name": "Sell Instantly",
+          "lore": [
+            "Enchanted Mithril",
+            "",
+            "Inventory: None!",
+            "",
+            "Price per unit: 1,527 coins",
+            "",
+            "None to sell in your inventory!"
+          ],
+          "id": "minecraft:hopper"
+        },
+        {
+          "i": 13,
+          "name": "Enchanted Mithril",
+          "lore": [
+            "Collection Item",
+            "",
+            "RARE DWARVEN METAL"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 15,
+          "name": "Create Buy Order",
+          "lore": [
+            "Enchanted Mithril",
+            "",
+            "Top Orders:",
+            "- 1,527.1 coins each | 800x in 1 order",
+            "- 1,527.0 coins each | 3,306x in 2 orders",
+            "- 1,526.9 coins each | 1,004x in 1 order",
+            "- 1,526.8 coins each | 7,335x in 1 order",
+            "- 1,526.6 coins each | 9,011x in 1 order",
+            "- 1,526.5 coins each | 95x in 1 order",
+            "- 1,526.1 coins each | 621x in 1 order",
+            "",
+            "Click to setup Buy Order!"
+          ],
+          "id": "minecraft:filled_map"
+        },
+        {
+          "i": 16,
+          "name": "Create Sell Offer",
+          "lore": [
+            "Enchanted Mithril",
+            "",
+            "Top Offers:",
+            "- 1,745.8 coins each | 1x from 1 offer",
+            "- 1,745.9 coins each | 468x from 1 offer",
+            "- 1,746.0 coins each | 3,880x from 1 offer",
+            "- 1,747.0 coins each | 920x from 1 offer",
+            "- 1,747.1 coins each | 2,796x from 2 offers",
+            "- 1,747.2 coins each | 2,048x from 1 offer",
+            "- 1,747.3 coins each | 6,924x from 4 offers",
+            "",
+            "None in inventory!"
+          ],
+          "id": "minecraft:map"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To Dwarven Mines"
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Go Back",
+          "lore": [
+            "To Bazaar"
+          ],
+          "id": "minecraft:player_head"
+        },
+        {
+          "i": 32,
+          "name": "Manage Orders",
+          "lore": [
+            "Your order:",
+            "SELL 1x Enchanted Mithril for 1,745.8 each",
+            "",
+            "Click to manage!"
+          ],
+          "id": "minecraft:book"
+        },
+        {
+          "i": 33,
+          "name": "View Graphs",
+          "lore": [
+            "Advanced Mode",
+            "",
+            "Are you that interested in this",
+            "product, you want to see a bunch of",
+            "graphs?",
+            "",
+            "Click to view!"
+          ],
+          "id": "minecraft:paper"
+        },
+        {
+          "i": 34,
+          "name": "Instasell Ignore",
+          "lore": [
+            "Toggle whether this product is",
+            "ignored when bulk instaselling from",
+            "your inventory or sacks.",
+            "",
+            "Bulk Instasell: Allowed!",
+            "",
+            "Click to toggle!"
+          ],
+          "id": "minecraft:dropper"
+        }
+      ]
+    }
+  },
+  "buy_amount": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "How many do you want?",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 10,
+          "name": "Buy a stack!",
+          "lore": [
+            "Buy Order Setup",
+            "",
+            "Amount: 64x",
+            "",
+            "Click to proceed!"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 12,
+          "name": "Buy a big stack!",
+          "lore": [
+            "Buy Order Setup",
+            "",
+            "Amount: 160x",
+            "",
+            "Click to proceed!"
+          ],
+          "id": "minecraft:chest"
+        },
+        {
+          "i": 14,
+          "name": "Buy a thousand!",
+          "lore": [
+            "Buy Order Setup",
+            "",
+            "Amount: 1,024x",
+            "",
+            "Click to proceed!"
+          ],
+          "id": "minecraft:chest"
+        },
+        {
+          "i": 16,
+          "name": "Custom Amount",
+          "lore": [
+            "Buy Order Quantity",
+            "",
+            "Buy up to 71,680x.",
+            "",
+            "Click to specify!"
+          ],
+          "id": "minecraft:oak_sign"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To Enchanted Mithril"
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Close",
+          "lore": [],
+          "id": "minecraft:barrier"
+        }
+      ]
+    }
+  },
+  "buy_price": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "How much do you want to pay?",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 10,
+          "name": "Same as Top Order",
+          "lore": [
+            "Buy Order Setup",
+            "",
+            "Use the same price as the highest",
+            "Buy Order for this item.",
+            "",
+            "Ordering: 160x",
+            "Unit price: 1,527.1 coins",
+            "",
+            "Total: 244,336 coins",
+            "",
+            "Click to proceed!"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 12,
+          "name": "Top Order +0.1",
+          "lore": [
+            "Buy Order Setup",
+            "",
+            "Beat the price of the top order so",
+            "yours is filled first.",
+            "",
+            "Ordering: 160x",
+            "Unit price: 1,527.2 coins",
+            "",
+            "Total: 244,352 coins",
+            "",
+            "Click to proceed!"
+          ],
+          "id": "minecraft:gold_nugget"
+        },
+        {
+          "i": 14,
+          "name": "5% of Spread",
+          "lore": [
+            "Buy Order Setup",
+            "",
+            "Lowest sell price: 1,745.8 coins",
+            "Highest buy price: 1,527.1 coins",
+            "Spread = 1,745.8 - 1,527.1 = 218.7 coins",
+            "",
+            "Ordering: 160x",
+            "Unit price: 1,538.0 coins",
+            "",
+            "Total: 246,080 coins",
+            "",
+            "Click to proceed!"
+          ],
+          "id": "minecraft:golden_horse_armor"
+        },
+        {
+          "i": 16,
+          "name": "Custom Price",
+          "lore": [
+            "Buy Order Setup",
+            "",
+            "Set the price per unit you're willing",
+            "to pay. Minimum 50% of the best order.",
+            "",
+            "Ordering: 160x",
+            "",
+            "Top Orders:",
+            "- 1,527.1 coins each | 800x in 1 order",
+            "- 1,527.0 coins each | 3,306x in 2 orders",
+            "- 1,526.9 coins each | 1,004x in 1 order",
+            "- 1,526.8 coins each | 7,335x in 1 order",
+            "- 1,526.6 coins each | 9,011x in 1 order",
+            "- 1,526.5 coins each | 95x in 1 order",
+            "- 1,526.1 coins each | 621x in 1 order",
+            "",
+            "Click to specify!"
+          ],
+          "id": "minecraft:oak_sign"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To picking quantity."
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Cancel Buy Order",
+          "lore": [],
+          "id": "minecraft:barrier"
+        }
+      ]
+    }
+  },
+  "buy_confirm": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Confirm Buy Order",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 13,
+          "name": "Buy Order",
+          "lore": [
+            "Bazaar",
+            "",
+            "Price per unit: 1,527.2 coins",
+            "",
+            "Order: 160x Enchanted Mithril",
+            "Total price: 244,352 coins",
+            "",
+            "Click to submit order!"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To pricing selection."
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Cancel Buy Order",
+          "lore": [],
+          "id": "minecraft:barrier"
+        }
+      ]
+    }
+  },
+  "orders_BUYC": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Your Bazaar Orders",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 19,
+          "name": "BUY Enchanted Mithril",
+          "lore": [
+            "Worth 1.5k coins",
+            "",
+            "Order amount: 1x",
+            "Filled: 1/1 100%!",
+            "",
+            "Price per unit: 1,538.1 coins",
+            "",
+            "Single vendor:",
+            "",
+            "You have 1 items to claim!",
+            "",
+            "Right-click for options!",
+            "Click to claim!"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To Bazaar"
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Close",
+          "lore": [],
+          "id": "minecraft:barrier"
+        },
+        {
+          "i": 32,
+          "name": "Claim All Coins",
+          "lore": [
+            "You don't have any coins to claim."
+          ],
+          "id": "minecraft:hopper"
+        }
+      ]
+    }
+  },
+  "orders_empty": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Your Bazaar Orders",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To Bazaar"
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Close",
+          "lore": [],
+          "id": "minecraft:barrier"
+        },
+        {
+          "i": 32,
+          "name": "Claim All Coins",
+          "lore": [
+            "You don't have any coins to claim."
+          ],
+          "id": "minecraft:hopper"
+        }
+      ]
+    }
+  },
+  "product_inv": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Dwarven Mines ➜ Enchanted Mithr",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 10,
+          "name": "Buy Instantly",
+          "lore": [
+            "Enchanted Mithril",
+            "",
+            "Price per unit: 1,745.9 coins",
+            "Stack price: 111,738 coins",
+            "",
+            "Click to pick amount!"
+          ],
+          "id": "minecraft:golden_horse_armor"
+        },
+        {
+          "i": 11,
+          "name": "Sell Instantly",
+          "lore": [
+            "Enchanted Mithril",
+            "",
+            "Inventory: 1 item",
+            "",
+            "Amount: 1x",
+            "Total: 1,509.8 coins",
+            "Current tax: 1.1%",
+            "",
+            "Right-Click to pick amount!",
+            "Click to sell!"
+          ],
+          "id": "minecraft:hopper"
+        },
+        {
+          "i": 13,
+          "name": "Enchanted Mithril",
+          "lore": [
+            "Collection Item",
+            "",
+            "RARE DWARVEN METAL"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 15,
+          "name": "Create Buy Order",
+          "lore": [
+            "Enchanted Mithril",
+            "",
+            "Top Orders:",
+            "- 1,527.0 coins each | 3,306x in 2 orders",
+            "- 1,526.9 coins each | 1,004x in 1 order",
+            "- 1,526.8 coins each | 7,335x in 1 order",
+            "- 1,526.6 coins each | 9,011x in 1 order",
+            "- 1,526.5 coins each | 95x in 1 order",
+            "- 1,526.1 coins each | 621x in 1 order",
+            "- 1,526.0 coins each | 593x in 1 order",
+            "",
+            "Click to setup Buy Order!"
+          ],
+          "id": "minecraft:filled_map"
+        },
+        {
+          "i": 16,
+          "name": "Create Sell Offer",
+          "lore": [
+            "Enchanted Mithril",
+            "",
+            "Top Offers:",
+            "- 1,745.9 coins each | 468x from 1 offer",
+            "- 1,746.0 coins each | 3,880x from 1 offer",
+            "- 1,747.0 coins each | 920x from 1 offer",
+            "- 1,747.1 coins each | 2,796x from 2 offers",
+            "- 1,747.2 coins each | 2,048x from 1 offer",
+            "- 1,747.3 coins each | 6,924x from 4 offers",
+            "- 1,747.5 coins each | 2,001x from 2 offers",
+            "",
+            "Inventory: 1 item",
+            "",
+            "Right-Click to pick amount!",
+            "Click to create sell offer!"
+          ],
+          "id": "minecraft:map"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To Dwarven Mines"
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Go Back",
+          "lore": [
+            "To Bazaar"
+          ],
+          "id": "minecraft:player_head"
+        },
+        {
+          "i": 32,
+          "name": "Manage Orders",
+          "lore": [
+            "You don't have any ongoing orders",
+            "for this product.",
+            "",
+            "Click to manage!"
+          ],
+          "id": "minecraft:book"
+        },
+        {
+          "i": 33,
+          "name": "View Graphs",
+          "lore": [
+            "Advanced Mode",
+            "",
+            "Are you that interested in this",
+            "product, you want to see a bunch of",
+            "graphs?",
+            "",
+            "Click to view!"
+          ],
+          "id": "minecraft:paper"
+        },
+        {
+          "i": 34,
+          "name": "Instasell Ignore",
+          "lore": [
+            "Toggle whether this product is",
+            "ignored when bulk instaselling from",
+            "your inventory or sacks.",
+            "",
+            "Bulk Instasell: Allowed!",
+            "",
+            "Click to toggle!"
+          ],
+          "id": "minecraft:dropper"
+        }
+      ]
+    }
+  },
+  "sell_price": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "At what price are you selling?",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 10,
+          "name": "Same as Best Offer",
+          "lore": [
+            "Sell Offer Setup",
+            "",
+            "Use the same price as the lowest",
+            "Sell Offer for this item.",
+            "",
+            "Selling: 1x",
+            "Unit price: 1,745.9 coins",
+            "",
+            "Total: 1,726.3 coins",
+            "",
+            "Click to proceed!"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 12,
+          "name": "Best Offer -0.1",
+          "lore": [
+            "Sell Offer Setup",
+            "",
+            "Beat the price of the best offer so",
+            "yours is filled first.",
+            "",
+            "Selling: 1x",
+            "Unit price: 1,745.8 coins",
+            "",
+            "Total: 1,726.2 coins",
+            "",
+            "Click to proceed!"
+          ],
+          "id": "minecraft:gold_nugget"
+        },
+        {
+          "i": 14,
+          "name": "10% of Spread",
+          "lore": [
+            "Sell Offer Setup",
+            "",
+            "Lowest sell price: 1,745.9 coins",
+            "Highest buy price: 1,527.0 coins",
+            "Spread = 1,745.9 - 1,527.0 = 218.9 coins",
+            "",
+            "Selling: 1x",
+            "Unit price: 1,724.0 coins",
+            "",
+            "Total: 1,704.6 coins",
+            "",
+            "Click to proceed!"
+          ],
+          "id": "minecraft:golden_horse_armor"
+        },
+        {
+          "i": 16,
+          "name": "Custom Price",
+          "lore": [
+            "Sell Offer Setup",
+            "",
+            "Set the price per unit that you want.",
+            "Up to 1.5x the best offer.",
+            "",
+            "Selling: 1x",
+            "",
+            "Top Offers:",
+            "- 1,745.9 coins each | 468x from 1 offer",
+            "- 1,746.0 coins each | 3,880x from 1 offer",
+            "- 1,747.0 coins each | 920x from 1 offer",
+            "- 1,747.1 coins each | 2,796x from 2 offers",
+            "- 1,747.2 coins each | 2,048x from 1 offer",
+            "- 1,747.3 coins each | 6,924x from 4 offers",
+            "- 1,747.5 coins each | 2,001x from 2 offers",
+            "",
+            "Click to specify!"
+          ],
+          "id": "minecraft:oak_sign"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To Enchanted Mithril"
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Cancel Sell Offer",
+          "lore": [],
+          "id": "minecraft:barrier"
+        }
+      ]
+    }
+  },
+  "sell_confirm": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Confirm Sell Offer",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 13,
+          "name": "Sell Offer",
+          "lore": [
+            "Bazaar",
+            "",
+            "Price per unit: 1,745.8 coins",
+            "",
+            "Selling: 1x Enchanted Mithril",
+            "You earn: 1,726.2 coins",
+            "",
+            "Current tax: 1.1%",
+            "",
+            "Click to submit order!"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To pricing selection."
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Cancel Sell Offer",
+          "lore": [],
+          "id": "minecraft:barrier"
+        }
+      ]
+    }
+  },
+  "orders_SELL": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Your Bazaar Orders",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 10,
+          "name": "SELL Enchanted Mithril",
+          "lore": [
+            "Worth 1.7k coins",
+            "",
+            "Offer amount: 1x",
+            "",
+            "Price per unit: 1,746.8 coins",
+            "",
+            "Click to view options!"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To Bazaar"
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Close",
+          "lore": [],
+          "id": "minecraft:barrier"
+        },
+        {
+          "i": 32,
+          "name": "Claim All Coins",
+          "lore": [
+            "You don't have any coins to claim."
+          ],
+          "id": "minecraft:hopper"
+        }
+      ]
+    }
+  },
+  "order_options_sell": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Order options",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 13,
+          "name": "Cancel Order",
+          "lore": [
+            "You will be refunded 1x items."
+          ],
+          "id": "minecraft:green_terracotta"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To Your Bazaar Orders"
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Close",
+          "lore": [],
+          "id": "minecraft:barrier"
+        }
+      ]
+    }
+  },
+  "orders_BUY": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Your Bazaar Orders",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 19,
+          "name": "BUY Enchanted Mithril",
+          "lore": [
+            "Worth 244.4k coins",
+            "",
+            "Order amount: 160x",
+            "",
+            "Price per unit: 1,527.2 coins",
+            "",
+            "Click to view options!"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To Bazaar"
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Close",
+          "lore": [],
+          "id": "minecraft:barrier"
+        },
+        {
+          "i": 32,
+          "name": "Claim All Coins",
+          "lore": [
+            "You don't have any coins to claim."
+          ],
+          "id": "minecraft:hopper"
+        }
+      ]
+    }
+  },
+  "order_options_buy": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Order options",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 11,
+          "name": "Cancel Order",
+          "lore": [
+            "You will be refunded 244,352 coins",
+            "from 160x missing items."
+          ],
+          "id": "minecraft:green_terracotta"
+        },
+        {
+          "i": 15,
+          "name": "Flip Order",
+          "lore": [
+            "Directly create a new sell offer for",
+            "160x products.",
+            "",
+            "Current unit price: 1,527.2 coins",
+            "",
+            "Top Offers:",
+            "- 1,746.0 coins each | 3,069x from 1 offer",
+            "- 1,747.0 coins each | 920x from 1 offer",
+            "- 1,747.1 coins each | 2,796x from 2 offers",
+            "- 1,747.2 coins each | 2,048x from 1 offer",
+            "- 1,747.3 coins each | 6,924x from 4 offers",
+            "- 1,747.5 coins each | 2,001x from 2 offers",
+            "- 1,747.9 coins each | 74,047x from 6 offers",
+            "",
+            "This order can't be flipped until it is filled!"
+          ],
+          "id": "minecraft:name_tag"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To Your Bazaar Orders"
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Close",
+          "lore": [],
+          "id": "minecraft:barrier"
+        }
+      ]
+    }
+  },
+  "orders_BUY_SELLC": {
+    "inGame": true,
+    "screen": {
+      "cls": "ContainerScreen",
+      "title": "Your Bazaar Orders",
+      "type": "container",
+      "rows": 4
+    },
+    "container": {
+      "totalSlots": 72,
+      "size": 36,
+      "slots": [
+        {
+          "i": 10,
+          "name": "SELL Enchanted Mithril",
+          "lore": [
+            "Worth 1.7k coins",
+            "",
+            "Offer amount: 1x",
+            "Filled: 1/1 100%!",
+            "",
+            "Price per unit: 1,745.8 coins",
+            "",
+            "Single customer:",
+            "",
+            "You have 1,726.2 coins to claim!",
+            "",
+            "Click to claim!"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 19,
+          "name": "BUY Enchanted Mithril",
+          "lore": [
+            "Worth 244.4k coins",
+            "",
+            "Order amount: 160x",
+            "",
+            "Price per unit: 1,527.2 coins",
+            "",
+            "Click to view options!"
+          ],
+          "id": "minecraft:prismarine_crystals"
+        },
+        {
+          "i": 30,
+          "name": "Go Back",
+          "lore": [
+            "To Bazaar"
+          ],
+          "id": "minecraft:arrow"
+        },
+        {
+          "i": 31,
+          "name": "Close",
+          "lore": [],
+          "id": "minecraft:barrier"
+        },
+        {
+          "i": 32,
+          "name": "Claim All Coins",
+          "lore": [
+            "You have 1,726.2 coins to claim!",
+            "",
+            "Click to claim!"
+          ],
+          "id": "minecraft:hopper"
+        }
+      ]
+    }
+  }
+}

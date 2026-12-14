@@ -1,0 +1,47 @@
+# Local settings, game captures and trading history
+/config/
+/data/
+/fixtures/
+*.db
+*.db-*
+*.sqlite*
+*.log
+*.jsonl
+*.out
+.env*
+*.pem
+*.key
+*.pfx
+*.jks
+*.keystore
+*.properties.local
+
+# Editor settings, local notes and caches
+.vscode/
+.idea/
+.cache/
+.DS_Store
+Thumbs.db
+/PLAN.md
+/Bazaar Bot.bat
+
+# Python and packaging
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.coverage
+*.egg-info/
+build/
+dist/
+*.spec
+*.exe
+
+# Gradle and Fabric
+.gradle/
+/mod/run/
+/mod/out/
+/mod/gradle-local.properties
+*.class
+*.jar
+!mod/gradle/wrapper/gradle-wrapper.jar
