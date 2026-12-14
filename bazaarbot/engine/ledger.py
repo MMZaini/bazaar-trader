@@ -44,9 +44,9 @@ class Ledger:
         self._x("INSERT INTO cycles (started, ended, item, strategy, bought, cost, sold, proceeds, profit) "
                 "VALUES (?,?,?,?,?,?,?,?,?)", (started, time.time(), item, strategy, bought, cost, sold, proceeds, profit))
 
-    def bench(self, strategy: str, minutes: float, rate: float, **data: Any) -> None:
+    def bench(self, name: str, minutes: float, rate: float, **data: Any) -> None:
         self._x("INSERT INTO bench (t, strategy, minutes, rate, data) VALUES (?,?,?,?,?)",
-                (time.time(), strategy, minutes, rate, json.dumps(data, default=str)))
+                (time.time(), name, minutes, rate, json.dumps(data, default=str)))
 
     def put(self, key: str, value: Any) -> None:
         self._x("INSERT OR REPLACE INTO kv (k, v) VALUES (?,?)", (key, json.dumps(value, default=str)))
@@ -83,10 +83,16 @@ class Ledger:
                                   "FROM cycles WHERE lower(item)=lower(?) AND ended>=?", (item, since))[0]
         return int(n), float(profit), float(secs)
 
-    def bench_since(self, key: str, since: float) -> list[tuple]:
-        """Benchmarks of ``key`` (a preset) since ``since``, newest first: (t, minutes, rate, data)."""
+    def item_histories(self) -> dict[str, tuple[int, float, float]]:
+        """Every item with completed cycles -> (count, total profit, total seconds)."""
+        return {r[0]: (int(r[1]), float(r[2] or 0), float(r[3] or 0)) for r in self._x(
+            "SELECT MAX(item), COUNT(*), SUM(profit), SUM(ended - started) FROM cycles WHERE item IS NOT NULL "
+            "GROUP BY lower(item)")}
+
+    def bench_since(self, item: str, since: float) -> list[tuple]:
+        """Benchmarks of ``item`` since ``since``, newest first: (t, minutes, rate, data)."""
         return self._x("SELECT t, minutes, rate, data FROM bench WHERE strategy=? AND t>=? ORDER BY t DESC",
-                       (key, since))
+                       (item, since))
 
     def recent_bench(self, limit: int = 50) -> list[tuple]:
         return self._x("SELECT t, strategy, minutes, rate, data FROM bench ORDER BY id DESC LIMIT ?", (limit,))

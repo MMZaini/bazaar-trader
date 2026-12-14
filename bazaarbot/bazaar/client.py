@@ -19,7 +19,7 @@ from typing import Callable, Iterable
 from ..bridge import Bridge, BridgeError
 from ..text import clean, norm, parse_number
 from . import parse
-from .parse import ConfirmInfo, OrderTile, Product, Screen, View  # noqa: F401
+from .parse import ConfirmInfo, OrderTile, Product, Screen, Slot, View  # noqa: F401
 from .strings import Strings
 
 BAZAAR_SCREENS = {
@@ -82,6 +82,11 @@ class ScreenOpenError(BazaarError):
     recoverable = False
 
 
+class ItemNotFoundError(BazaarError):
+    """The bazaar's search doesn't list the item: this server doesn't sell it (or the first page of results, the only
+    one the bot reads, doesn't show it)."""
+
+
 class UnknownOutcomeError(BazaarError):
     """An order was submitted but no confirmation was seen: reconcile from the orders list."""
 
@@ -101,7 +106,8 @@ class NotPlacedError(CooldownError):
 @dataclass
 class ClientConfig:
     item: str = "Enchanted Mithril"
-    item_sbid: str | None = None
+    item_sbid: str | None = None        # its product id: the server's menus and items carry it too
+    item_stack: int = 64                # how many fit in a slot, until one in the inventory tells
     open_method: str = "npc"            # "npc" (right-click the Bazaar NPC) or "command" (/bz)
     npc_name: str = "Bazaar"
     npc_reach: float = 4.5
@@ -207,6 +213,7 @@ class BazaarClient:
         self.book_version = 0           # +1 whenever we place or cancel an order (a cached order book is stale)
         self.interrupt: Callable[[], bool] = lambda: False   # set by the engine: True when pause/stop is requested
         self._critical = 0
+        self._stacks: dict[str, int] = {}       # real stack sizes, seen in the inventory
 
     # ------------------------------------------------------------------ pause points
 
@@ -389,10 +396,22 @@ class BazaarClient:
             return None
 
     def inventory_count(self, v: View | None = None) -> int:
-        return parse.inventory_count(v or self.view(lore=False), self.cfg.item, self.cfg.item_sbid)
+        return parse.inventory_count(self._inventory(v), self.cfg.item, self.cfg.item_sbid)
 
     def inventory_capacity(self, v: View | None = None) -> int:
-        return parse.inventory_capacity(v or self.view(lore=False), self.cfg.item, self.cfg.item_sbid)
+        return parse.inventory_capacity(self._inventory(v), self.cfg.item, self.cfg.item_sbid, self.stack)
+
+    def _inventory(self, v: View | None) -> View:
+        v = v or self.view(lore=False)
+        seen = parse.stack_size(v, self.cfg.item, self.cfg.item_sbid)
+        if seen:
+            self._stacks[norm(self.cfg.item)] = seen
+        return v
+
+    @property
+    def stack(self) -> int:
+        """How many of the item fit in a slot: as seen in the inventory, else as the item list says."""
+        return self._stacks.get(norm(self.cfg.item), self.cfg.item_stack)
 
     # ------------------------------------------------------------------ navigation
 
@@ -418,11 +437,45 @@ class BazaarClient:
         self.timings["open_bazaar"] = time.perf_counter() - t0
         return v
 
+    def _ours(self, name: str, sbid: str | None) -> bool:
+        return norm(name) == norm(self.cfg.item) or bool(sbid and sbid == self.cfg.item_sbid)
+
     def _is_our_product(self, v: View) -> bool:
         if v.screen != Screen.PRODUCT:
             return False
         p = parse.parse_product(v, self.s)
-        return not p.name or norm(p.name) == norm(self.cfg.item)
+        return not p.name or self._ours(p.name, p.sbid)
+
+    def _open_result(self, v: View) -> View:
+        """Search results -> our product's page. The search also lists every product with the name in its own ("Ice":
+        Packed Ice, Enchanted Ice, ...): ours is the one with the product id, else with exactly the name."""
+        def ours(x: View) -> Slot | None:
+            hits = [s for s in x.own_slots if self._ours(s.name, s.sbid)]
+            return max(hits, key=lambda s: (bool(s.sbid and s.sbid == self.cfg.item_sbid),
+                                            norm(s.name) == norm(self.cfg.item)), default=None)
+
+        def listed() -> tuple[View, Slot] | None:
+            self.checkpoint()
+            cur = self.view()
+            if cur.container_id != v.container_id or cur.screen != v.screen:
+                raise NavigationError(f"the search results closed (now {cur.screen.value} '{cur.title}')")
+            s = ours(cur)
+            return (cur, s) if s else None
+
+        self.checkpoint()
+        slot = ours(v)
+        if slot is None:                    # (menus fill in over several packets)
+            try:
+                v, slot = self.br.wait_for(listed, self.cfg.button_timeout, poll=0.1)
+            except TimeoutError:
+                n = sum(1 for s in v.own_slots if s.sbid)
+                raise ItemNotFoundError(f"the bazaar's search doesn't list {self.cfg.item}"
+                                        + (f" among its first {n} results" if n > 1 else "")) from None
+        try:
+            self.br.click(slot.i, name=slot.name, exact=True, container_id=v.container_id)
+        except BridgeError as e:
+            raise NavigationError(f"click on '{slot.name}' refused: {e}") from None
+        return self.wait_view({Screen.PRODUCT}, differs_from=v, what=f"the {self.cfg.item} page")
 
     @_timed("open_product")
     def open_product(self) -> View:
@@ -456,28 +509,30 @@ class BazaarClient:
                     self.fill_sign(self.cfg.item)
                     v = self.wait_view({Screen.SEARCH, Screen.PRODUCT}, what="search results")
                 if v.screen == Screen.SEARCH:
-                    v = self.press_to(v, self.cfg.item, {Screen.PRODUCT})
+                    v = self._open_result(v)
                 if self._is_our_product(v):
                     self.timings["open_product"] = time.perf_counter() - t0
                     return v
                 raise NavigationError(f"reached {v.screen.value} '{v.title}' instead of the {self.cfg.item} page")
-            except NavigationError as e:
+            except (NavigationError, ItemNotFoundError) as e:
+                if isinstance(e, ItemNotFoundError) and isinstance(last, ItemNotFoundError):
+                    raise                   # searched twice
                 last = e
                 self.log(f"open_product attempt {attempt + 1} failed: {e}")
         raise last or NavigationError("could not open the product page")
 
-    def set_item(self, item: str, sbid: str | None = None) -> None:
+    def set_item(self, item: str, sbid: str | None = None, stack: int = 64) -> None:
         """Work on another item from now on (its page, its order tiles, its stacks in the inventory). The engine
         switches between the items it trades; a cached order book is kept per item there (``book_version``
         still counts every order placed or cancelled, of any item)."""
-        self.cfg.item, self.cfg.item_sbid = item, sbid
+        self.cfg.item, self.cfg.item_sbid, self.cfg.item_stack = item, sbid, stack
 
-    def read_product_of(self, item: str) -> Product:
+    def read_product_of(self, item: str, sbid: str | None = None) -> Product:
         """Read another item's product page (auto mode's market scan); the client stays on its own item."""
         if norm(item) == norm(self.cfg.item):
             return self.read_product()
         old = (self.cfg.item, self.cfg.item_sbid)
-        self.cfg.item, self.cfg.item_sbid = item, None
+        self.cfg.item, self.cfg.item_sbid = item, sbid
         try:
             return self.read_product()
         finally:
@@ -509,7 +564,7 @@ class BazaarClient:
         return parse.parse_orders(v, self.s)
 
     def our_orders(self, tiles: list[OrderTile]) -> list[OrderTile]:
-        return [t for t in tiles if norm(t.item) == norm(self.cfg.item)]
+        return [t for t in tiles if self._ours(t.item, t.sbid)]
 
     # ------------------------------------------------------------------ placing orders
 
@@ -582,6 +637,10 @@ class BazaarClient:
         t0 = time.perf_counter()
         v = self.open_product()
         v = self.press_to(v, "create_buy", {Screen.BUY_AMOUNT})
+        most = parse.max_amount(v, self.s)
+        if most and qty > most:             # (lower for items that don't stack)
+            self.log(f"the server takes at most {most:,} {self.cfg.item} in one order")
+            qty = most
         v = self._enter_amount(v, qty, Screen.BUY_PRICE)
         v = self._choose_price(v, choice, Screen.BUY_CONFIRM)
         info = parse.parse_confirm(v, self.s.button("confirm_buy"), self.s)

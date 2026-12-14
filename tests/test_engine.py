@@ -20,7 +20,6 @@ from bazaarbot.bazaar.parse import BookLevel, OrderTile, Product, Screen  # noqa
 from bazaarbot.engine.config import BotConfig  # noqa: E402
 from bazaarbot.engine.core import Engine, state_flat, state_key  # noqa: E402
 from bazaarbot.engine.ledger import Ledger  # noqa: E402
-from bazaarbot.engine.presets import PRESETS, apply_preset, matching_preset  # noqa: E402
 from bazaarbot.strategies import ActiveBuy, ActiveSell, Ctx, create  # noqa: E402
 
 ITEM = "Enchanted Mithril"
@@ -36,7 +35,7 @@ class FakeBazaar:
     ``held``, ``bid`` and ``ask`` are those of the current item (``set_item``); orders carry their item."""
 
     def __init__(self, purse=1_000_000.0, held=0, bid=1500.0, ask=1700.0):
-        self.item = ITEM
+        self.item, self.stack = ITEM, 64
         self._held: dict[str, int] = {}
         self._book: dict[str, tuple[float, float]] = {}
         self.purse_v, self.held, self.bid, self.ask = purse, held, bid, ask
@@ -79,8 +78,8 @@ class FakeBazaar:
     def ask(self, v):
         self._book[self.item] = (self._book.get(self.item, (1500.0, 1700.0))[0], v)
 
-    def set_item(self, item, sbid=None):
-        self.item = item                      # (the real client keeps book_version: the engine caches per item)
+    def set_item(self, item, sbid=None, stack=64):
+        self.item, self.stack = item, stack                      # (the real client keeps book_version: the engine caches per item)
 
     # -- plumbing the engine touches
     def checkpoint(self):
@@ -123,7 +122,7 @@ class FakeBazaar:
         return Product(name=self.item, tax=TAX, bids=[BookLevel(self.bid, 1000, 3)],
                        asks=[BookLevel(self.ask, 1000, 3)])
 
-    def read_product_of(self, item):
+    def read_product_of(self, item, sbid=None):
         self.checkpoint()
         self.reads_of.append(item)
         if self.scans.get(item):
@@ -1076,27 +1075,22 @@ def test_an_offer_is_not_cancelled_before_held_items_make_room():
     assert any(a.startswith("cancel SELL") for a in fake.actions)
 
 
-def test_preset_applies_and_is_recognised():
-    cfg = BotConfig(item="Something", strategy="patient_spread", cooldown_retry_s=30)
-    cfg.auto.enabled = True
-    assert matching_preset(cfg) is None
-    apply_preset(cfg, "mithril_flip")
-    assert cfg.item == ITEM and cfg.strategy == "top_order_flip" and not cfg.auto.enabled
-    pp = cfg.params_for("top_order_flip")
-    assert cfg.cooldown_retry_s == 15 and pp["reprice_after_s"] == 15
-    assert pp["slow_check_s"] == 60 and pp["sell_claim_s"] == 60
-    assert matching_preset(cfg) == "mithril_flip"
-    cfg.strategy_params_by_key["top_order_flip"]["reprice_after_s"] = 90
-    assert matching_preset(cfg) is None
-    assert PRESETS["mithril_flip"].params()["budget_fraction"] == 1.0
-    assert pp["sell_while_buying"] == "big orders" and pp["max_stock_inv"] == 2.0 and pp["buy_claim_s"] == 15
-    # one preset per item, same algorithm: applying another switches only the item
-    apply_preset(cfg, "onyx_flip")
-    assert cfg.item == "Flawless Onyx Gemstone" and matching_preset(cfg) == "onyx_flip"
-    assert cfg.params_for("top_order_flip") == PRESETS["mithril_flip"].params()
-    assert {p.item for p in PRESETS.values()} == {
-        "Enchanted Mithril", "Flawless Onyx Gemstone", "Enchanted Ink Sac", "Sludge Juice",
-        "Enchanted Copper Block", "Summoning Eye", "Refined Tungsten", "Griffin Feather"}
+def test_every_item_is_traded_with_the_same_settings():
+    cfg = BotConfig(items=[ITEM, "Booster Cookie"], check_interval_s=20,
+                    strategy_params_by_key={"top_order_flip": {"reprice_after_s": 90}})     # (saved by an old version)
+    lanes = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db")).lanes
+    assert [ln.item for ln in lanes] == [ITEM, "Booster Cookie"] and all(ln.share == 0.5 for ln in lanes)
+    want = {"budget_fraction": 1.0, "reserve_coins": 0, "max_budget": 0, "max_qty": 71680, "reprice_after_s": 20,
+            "slow_check_s": 60, "sell_claim_s": 60, "buy_claim_s": 15, "sell_while_buying": "big orders",
+            "max_stock_inv": 2.0}
+    for ln in lanes:
+        assert ln.strategy.key == "top_order_flip" and {k: ln.strategy.p[k] for k in want} == want
+    assert [(ln.item_sbid, ln.stack) for ln in lanes] == [("ENCHANTED_MITHRIL", 64), ("BOOSTER_COOKIE", 1)]
+    # one item on its own with another strategy (the command line's --item), known to the list or not
+    cfg = BotConfig(item="Some New Thing", strategy="patient_spread", strategy_params={"max_qty": 9})
+    ln, = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db")).lanes
+    assert ln.strategy.key == "patient_spread" and ln.strategy.p["max_qty"] == 9
+    assert (ln.item, ln.item_sbid, ln.stack) == ("Some New Thing", None, 64)
 
 
 def test_sell_from_tile_ignores_rounded_filled():
@@ -1146,9 +1140,9 @@ def test_legacy_saved_state_is_read_and_moved_to_the_items_own_key():
     assert eng.ledger.get("engine") is None and eng.ledger.get(state_key(ITEM))["pos_qty"] == 100
 
 
-def make_multi(fake: FakeBazaar, keys=("mithril_flip", "sludge_juice_flip")) -> Engine:
-    """An engine trading several preset items at once (the ticked items), each with an equal share."""
-    eng = Engine(BotConfig(items=list(keys)), ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"))
+def make_multi(fake: FakeBazaar, items=(ITEM, SLUDGE)) -> Engine:
+    """An engine trading several items at once, each with an equal share."""
+    eng = Engine(BotConfig(items=list(items)), ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"))
     eng.client = fake                   # type: ignore[assignment]
 
     fake.on_filled = lambda side, item=ITEM: _filled(eng, side, item)
@@ -1266,7 +1260,7 @@ def test_items_take_turns_by_what_is_due_first():
     assert 13 <= _idle_wait(eng) <= 15.5                 # the next check of either, 15 s on
 
 
-def test_the_real_loop_trades_every_ticked_item_from_start():
+def test_the_real_loop_trades_every_chosen_item_from_start():
     from test_auto import run_loop
     fake = FakeBazaar()
     _sludge_book(fake)
@@ -1396,7 +1390,7 @@ def test_reconnect_uses_the_active_items_page():
             self.connected = False
 
     stub = StubBridge()
-    eng = Engine(BotConfig(items=["mithril_flip", "sludge_juice_flip"]),
+    eng = Engine(BotConfig(items=[ITEM, SLUDGE]),
                  ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"), bridge_factory=lambda: stub)
     eng._use(eng.lane_of(SLUDGE))
     try:

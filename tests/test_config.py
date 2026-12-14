@@ -58,29 +58,29 @@ def test_the_engine_stops_only_while_the_switch_is_on():
 
 
 def test_a_failed_save_keeps_the_old_file():
-    path = saved(items=["onyx_flip"])
+    path = saved(items=["Sludge Juice"])
     real = os.replace
 
     def crash(*_a):
         raise OSError("the disk is full")
     os.replace = crash
     try:
-        BotConfig(items=["ink_sac_flip"]).save(path)
+        BotConfig(items=["Ice"]).save(path)
         raise AssertionError("expected the error")
     except OSError:
         pass
     finally:
         os.replace = real
-    assert BotConfig.load(path).items == ["onyx_flip"]
+    assert BotConfig.load(path).items == ["Sludge Juice"]
     write_json(path, {"items": []})
     assert json.loads(path.read_text()) == {"items": []} and not path.with_suffix(".tmp").exists()
 
 
 def test_a_file_open_elsewhere_is_still_saved():
-    path = saved(items=["onyx_flip"])
+    path = saved(items=["Sludge Juice"])
     with open(path, encoding="utf-8"):                  # (on Windows it can't be replaced now)
-        BotConfig(items=["ink_sac_flip"]).save(path)
-    assert BotConfig.load(path).items == ["ink_sac_flip"] and not path.with_suffix(".tmp").exists()
+        BotConfig(items=["Ice"]).save(path)
+    assert BotConfig.load(path).items == ["Ice"] and not path.with_suffix(".tmp").exists()
 
 
 def run_cli(path: Path, *args: str) -> BotConfig:
@@ -88,7 +88,7 @@ def run_cli(path: Path, *args: str) -> BotConfig:
     seen = []
 
     class FakeEngine:
-        def __init__(self, cfg):
+        def __init__(self, cfg, items=None):
             self.lanes = []
             seen.append(cfg)
 

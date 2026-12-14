@@ -16,13 +16,15 @@ def clean(text: str | None) -> str:
 
 # icon glyphs from the server's resource pack (Unicode private use areas), e.g. "\ue007 Flawless Onyx Gemstone"
 _GLYPH = re.compile("[\ue000-\uf8ff\U000f0000-\U000ffffd\U00100000-\U0010fffd]")
+# a symbol in front of the name, e.g. "\u2764 Flawless Ruby Gemstone"
+_SYMBOL = re.compile("^[\u2010-\u2e7f\ufe0f\\s]+(?=\\w)")
 _SPACE = re.compile(r"\s+")
 
 
 def norm(text: str | None) -> str:
-    """Lower-cased, formatting-free text for case-insensitive matching. Icon glyphs are dropped and runs of
-    spaces collapsed, so "\ue007 Flawless Onyx Gemstone" matches "Flawless Onyx Gemstone"."""
-    return _SPACE.sub(" ", _GLYPH.sub("", clean(text))).strip().lower()
+    """Lower-cased, formatting-free text for case-insensitive matching. Icon glyphs and a symbol in front are dropped
+    and runs of spaces collapsed, so "\ue007 Flawless Onyx Gemstone" matches "Flawless Onyx Gemstone"."""
+    return _SPACE.sub(" ", _SYMBOL.sub("", _GLYPH.sub("", clean(text)))).strip().lower()
 
 
 def parse_number(text: str | None) -> float | None:

@@ -11,20 +11,22 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat
-from PySide6.QtWidgets import (QAbstractItemView, QGridLayout, QHBoxLayout, QLabel, QListView, QListWidget,
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QListView, QListWidget,
                                QListWidgetItem, QPlainTextEdit, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from ..engine.config import DATA_DIR, AutoConfig, BotConfig
+from ..catalog import Catalog
+from ..engine.config import DATA_DIR, OLD_KEYS, STRATEGY, AutoConfig, BotConfig
 from ..engine.ledger import Ledger
-from ..engine.presets import PRESETS, preset_for
 from ..strategies import STRATEGIES
 from . import theme
+from .items import ItemPicker, results_text
 from .theme import set_tone, sign_tone, tone_color
-from .widgets import (Card, Cell, Choice, Col, ElidedLabel, EquityChart, ItemTile, Line, Number, Segmented, Stat, Steps,
+from .widgets import (Card, Cell, Choice, Col, ElidedLabel, EquityChart, Line, Number, Segmented, Stat, Steps,
                       Switch, Table, button, clock, clock_full, coins, compact, duration, hbox, price, text)
 
 TICK = 0.1
+MANY = 8                # more items than this at once: the checks clearly run late
 
 
 def scroll_page(owner: QWidget) -> QVBoxLayout:
@@ -52,95 +54,57 @@ def _fixed_height(w: QWidget) -> QWidget:
 # =========================================================================== dashboard
 
 class TradeSetup(Card):
-    """What to trade: tick the items, pick the mode."""
+    """What to trade: choose the items, pick the mode."""
     changed = Signal()
 
-    def __init__(self, cfg: BotConfig):
+    def __init__(self, cfg: BotConfig, cat: Catalog):
         super().__init__("What to trade")
         d = AutoConfig()
         self.mode = Segmented([
             ("auto", "Auto: find the best",
-             f"Reads each ticked item's bazaar page once (a few seconds each) and skips the ones that can't be flipped "
+             f"Reads each chosen item's bazaar page once (a few seconds each) and skips the ones that can't be flipped "
              f"at a profit right now. Then the most promising (up to {d.max_items}) all trade at once for "
              f"{d.bench_minutes:g} min, each with an equal share of the coins, and every result is recorded (History).\n"
              "The best one keeps trading; the others are sold out (never below break-even) and dropped. When it slows "
              "down, they are benchmarked again."),
-            ("all", "Trade all ticked",
-             "Trades every ticked item at once, each with an equal share of the coins. Each item is checked as often "
+            ("all", "Trade all chosen",
+             "Trades every chosen item at once, each with an equal share of the coins. Each item is checked as often "
              "as Settings says; the bot works on one screen at a time, starting with the earliest check."),
         ], "auto" if cfg.auto.enabled else "all")
         self.head.addWidget(self.mode)
         self.explain = text("", tone="muted", wrap=True)
         self.body.addWidget(self.explain)
-
-        self.count = text("", "small", "muted")
-        self.all_btn = button("Tick all", "link")
-        self.none_btn = button("Untick all", "link")
-        self.body.addLayout(hbox(self.count, None, self.all_btn, self.none_btn, spacing=16))
-        chosen = {k for k in cfg.items if k in PRESETS}
-        if not chosen:
-            p = preset_for(cfg.item)
-            chosen = {p.key if p else next(iter(PRESETS))}
-        self.tiles: dict[str, ItemTile] = {}
-        grid = QGridLayout()
-        grid.setSpacing(8)
-        for i, (k, p) in enumerate(PRESETS.items()):
-            t = self.tiles[k] = ItemTile(p.short.removesuffix(" Flip"))
-            t.setChecked(k in chosen)
-            t.toggled.connect(self._update)
-            grid.addWidget(t, i // 4, i % 4)
-        self.body.addLayout(grid)
-        self.all_btn.clicked.connect(lambda: self._tick_all(True))
-        self.none_btn.clicked.connect(lambda: self._tick_all(False))
+        self.picker = ItemPicker(cat, cfg.items)
+        self.body.addWidget(self.picker)
+        self.picker.changed.connect(self._update)
         self.mode.changed.connect(self._update)
         _fixed_height(self)
         self._update()
 
-    def ticked(self) -> list[str]:
-        return [k for k, t in self.tiles.items() if t.isChecked()]
+    def names(self) -> list[str]:
+        return self.picker.names()
 
     def auto(self) -> bool:
         return self.mode.value() == "auto"
 
     def apply(self, cfg: BotConfig) -> BotConfig:
         """Copy the selection into the config."""
-        keys = self.ticked()
-        cfg.items = keys
+        cfg.items = self.names()
+        cfg.item = cfg.items[0] if cfg.items else ""
+        cfg.strategy = STRATEGY
         cfg.auto.enabled = self.auto()
         cfg.auto.keep = 1               # the app keeps the best one (more: --keep on the command line)
-        if keys:
-            p = PRESETS[keys[0]]
-            cfg.item, cfg.strategy = p.item, p.strategy
         return cfg
 
     def show_results(self, ledger: Ledger) -> None:
-        """How each item did so far, on its tile."""
-        for k, t in self.tiles.items():
-            item = PRESETS[k].item
-            n, profit, secs = ledger.item_history(item, 0.0)
-            if n and secs > 0:
-                rate = profit / secs * 3600
-                t.set_note(f"{n} cycle{'s' if n != 1 else ''} · {compact(rate, sign=True)}/h")
-                t.setToolTip(f"{item}\n{n} completed, {coins(profit, sign=True)} coins in {duration(secs)} "
-                             f"({coins(rate, sign=True)} per hour)")
-            else:
-                t.set_note("Not traded yet")
-                t.setToolTip(item)
-
-    def _tick_all(self, on: bool) -> None:
-        for t in self.tiles.values():
-            t.blockSignals(True)
-            t.setChecked(on)
-            t.blockSignals(False)
-        self._update()
+        """How each item did so far."""
+        self.picker.set_results({item: results_text(*r) for item, r in ledger.item_histories().items() if r[2] > 0})
 
     def _update(self) -> None:
-        keys = self.ticked()
-        n, d = len(keys), AutoConfig()
-        one = PRESETS[keys[0]].item if keys else ""
-        self.count.setText(f"{n} of {len(self.tiles)} items ticked")
+        names, d = self.names(), AutoConfig()
+        n, one = len(names), names[0] if names else ""
         if n == 0:
-            txt = "Tick at least one item."
+            txt = "Choose at least one item."
         elif self.auto():
             if n == 1:
                 what = f"Benchmarks {one} for {d.bench_minutes:g} min, then keeps trading it."
@@ -148,11 +112,13 @@ class TradeSetup(Card):
                 which = f"the best {d.max_items} of the {n} items" if n > d.max_items else f"the {n} items"
                 what = (f"Benchmarks {which} at once for {d.bench_minutes:g} min, then keeps trading the one that earns the "
                         "most per hour.")
-            txt = what + " Benchmarks again when it slows down."
+            txt = what + " Benchmarks again when it slows down. Any you already hold are sold first."
         elif n == 1:
-            txt = f"Trades {one} with all the coins."
+            txt = f"Trades {one} with all the coins. Any you already hold are sold too."
         else:
-            txt = f"Trades the {n} items at once, each with 1/{n} of the coins."
+            txt = f"Trades the {n} items at once, each with 1/{n} of the coins. Any you already hold are sold too."
+            if n > MANY:
+                txt += " With this many, orders are checked late: the bot works on one screen at a time."
         self.explain.setText(txt)
         self.changed.emit()
 
@@ -171,13 +137,13 @@ def cycle_cells(row: tuple) -> list[Cell]:
 class Dashboard(QWidget):
     open_history = Signal(str)      # (the view: see HistoryPage)
 
-    def __init__(self, cfg: BotConfig, ledger: Ledger):
+    def __init__(self, cfg: BotConfig, ledger: Ledger, cat: Catalog):
         super().__init__()
         self.ledger = ledger
         root = scroll_page(self)
 
         # ---- stopped: what to trade, and what was traded last
-        self.trade = TradeSetup(cfg)
+        self.trade = TradeSetup(cfg, cat)
         root.addWidget(self.trade)
 
         # ---- started, but Minecraft isn't there yet
@@ -468,7 +434,7 @@ class SettingsPage(QWidget):
         g = self._group(root, "Minecraft")
         self.open_method = Choice([("command", "/bz command"), ("npc", "Right-click the Bazaar NPC")], cfg.open_method)
         self.open_help = self._row(g.body, "Open the bazaar with", " ", self.open_method)
-        self.test_btn = button("Test (places no orders)", tip="Opens the first ticked item's bazaar page, reads its "
+        self.test_btn = button("Test (places no orders)", tip="Opens the first chosen item's bazaar page, reads its "
                                "order book and your purse, then closes it.")
         self.conn_label = self._row(g.body, "Connection", "Checking…", self.test_btn)
         self.test_result = text("", "small", "muted", wrap=True)
@@ -574,7 +540,7 @@ class SettingsPage(QWidget):
         c.stop_loss = float(self.stop_loss.value())
         c.stop_cycles = int(self.stop_cycles.value())
         c.limit_action = self.limit_action.currentData()
-        c.strategy_params = {}          # (command-line overrides: the app trades the presets' settings)
+        c.strategy_params = {}          # (command-line overrides: the app doesn't use them)
         return c
 
     def show_saved(self, msg: str = "Changes are saved as you make them.", tone: str = "muted") -> None:
@@ -747,9 +713,8 @@ class HistoryPage(QWidget):
             d = json.loads(data or "{}")
         except ValueError:
             d = {}
-        # rows from older versions hold a strategy instead of a preset, and other fields
-        name = d.get("item") or (PRESETS[key].item if key in PRESETS else
-                                 STRATEGIES[key].name if key in STRATEGIES else key)
+        # rows from older versions hold a preset's key or a strategy instead of the item, and other fields
+        name = d.get("item") or OLD_KEYS.get(key) or (STRATEGIES[key].name if key in STRATEGIES else key)
         profit, share, capital = d.get("profit"), d.get("share"), d.get("capital")
         res, notes = "", []
         if "kept" in d:

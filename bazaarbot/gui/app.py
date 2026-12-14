@@ -7,6 +7,7 @@ second. What is traded and the settings are locked while the bot runs so a chang
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import sys
@@ -17,6 +18,7 @@ from PySide6.QtCore import QByteArray, QObject, QTimer, Signal
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QMainWindow, QMessageBox, QStackedWidget, QVBoxLayout,
                                QWidget)
 
+from .. import catalog
 from ..bazaar.client import BazaarClient, ClientConfig
 from ..bazaar.strings import Strings
 from ..bridge import Bridge
@@ -24,7 +26,6 @@ from ..engine.auto import AutoPilot
 from ..engine.config import CONFIG_DIR, DATA_DIR, BotConfig, write_json
 from ..engine.core import AlreadyRunningError, Engine, InstanceLock, leftover_items
 from ..engine.ledger import Ledger
-from ..engine.presets import PRESETS, ticked
 from . import theme
 from .pages import Dashboard, HistoryPage, SettingsPage
 from .theme import set_tone
@@ -73,10 +74,10 @@ class EngineHost(QObject):
     def running(self) -> bool:
         return self.thread is not None and self.thread.is_alive()
 
-    def start(self, cfg: BotConfig, finishing: bool = False) -> None:
-        self.engine = Engine(cfg, on_event=lambda kind, data: self.event.emit(kind, data))
+    def start(self, cfg: BotConfig, items: catalog.Catalog, finishing: bool = False) -> None:
+        self.engine = Engine(cfg, on_event=lambda kind, data: self.event.emit(kind, data), items=items)
         self.engine.finishing = finishing
-        self.pilot = AutoPilot(self.engine, cfg.auto, ticked(cfg)) if cfg.auto.enabled and not finishing else None
+        self.pilot = AutoPilot(self.engine, cfg.auto, cfg.items) if cfg.auto.enabled and not finishing else None
         target = self.pilot.run if self.pilot else self.engine.run
 
         def runner() -> None:
@@ -113,9 +114,11 @@ class Worker(QObject):
     def run(self, fn) -> None:
         def go() -> None:
             try:
-                self.done.emit(fn(), None)
+                got = fn(), None
             except Exception as e:
-                self.done.emit(None, e)
+                got = None, e
+            with contextlib.suppress(RuntimeError):     # (the window was closed meanwhile)
+                self.done.emit(*got)
         threading.Thread(target=go, daemon=True).start()
 
 
@@ -132,7 +135,7 @@ def status_text(s: dict, now: float) -> str:
     if state == "start":
         return "Auto: starting"
     if state == "scan":
-        return "Auto: reading each ticked item's page once"
+        return "Auto: reading each chosen item's page once"
     if state == "bench":
         rows = auto.get("bench") or []
         ends = [r["ends"] for r in rows if r.get("ends")]
@@ -184,6 +187,7 @@ class MainWindow(QMainWindow):
         self.prefs = prefs
         self.cfg = BotConfig.load()
         self.ledger = Ledger(DATA_DIR / "bazaarbot.db")
+        self.items = catalog.load()     # every bazaar item (a newer list is downloaded below when it is old)
         self.host = EngineHost()
         self._busy_test = False
         self._stopping = False
@@ -221,7 +225,7 @@ class MainWindow(QMainWindow):
         self.stop_btn = button("Stop", "danger", icon="stop",
                                tip="Stop at the next safe point. Open orders stay listed; the next Start picks them up.")
         self.start_btn = button("Start", "primary", icon="play",
-                                tip="Start trading what is ticked on the Dashboard. Minecraft's mouse and keyboard are "
+                                tip="Start trading the items chosen on the Dashboard. Minecraft's mouse and keyboard are "
                                     "locked while the bot runs.")
         for b in (self.pause_btn, self.finish_btn, self.stop_btn, self.start_btn):
             b.setMinimumWidth(88)
@@ -242,7 +246,7 @@ class MainWindow(QMainWindow):
         root.addWidget(self.status)
 
         # ---- pages
-        self.dash = Dashboard(self.cfg, self.ledger)
+        self.dash = Dashboard(self.cfg, self.ledger, self.items)
         self.settings = SettingsPage(self.cfg, theme.mode)
         self.history = HistoryPage(self.ledger)
         self.pages = QStackedWidget()
@@ -265,6 +269,10 @@ class MainWindow(QMainWindow):
         self.test_worker = Worker()
         self.test_worker.done.connect(self._test_done)
 
+        self.items_worker = Worker()
+        self.items_worker.done.connect(self._items_updated)
+        self.dash.trade.picker.update_asked.connect(self.update_items)
+
         self.save_timer = QTimer(self)          # settings are saved shortly after the last change
         self.save_timer.setSingleShot(True)
         self.save_timer.setInterval(400)
@@ -281,6 +289,8 @@ class MainWindow(QMainWindow):
         self._set_buttons()
         self.refresh()
         self._place()
+        if self.items.stale():
+            self.update_items()
 
     def _place(self) -> None:
         """The window's last size and position, or a default that fits the screen."""
@@ -318,6 +328,20 @@ class MainWindow(QMainWindow):
         except OSError as e:
             self.settings.show_saved(f"Couldn't save: {e}", "bad")
 
+    def update_items(self) -> None:
+        """Download the item list (on a thread: the app stays usable with the one it has)."""
+        self.dash.trade.picker.show_age("busy")
+        self.items_worker.run(catalog.refresh)
+
+    def _items_updated(self, result: object, error: object) -> None:
+        if isinstance(result, catalog.Catalog):
+            self.items = result
+            self.dash.trade.picker.set_catalog(result)
+            return
+        log.info(f"the item list could not be updated: {error!r}")
+        self.dash.trade.picker.show_age("failed", "no answer from api.hypixel.net" if isinstance(error, OSError)
+                                        else str(error))
+
     # ---------------------------------------------------------------- control
     def start(self, finishing: bool = False) -> None:
         if self.host.running:
@@ -325,19 +349,19 @@ class MainWindow(QMainWindow):
         if self._busy_test:
             tell(self, "Wait for the connection test to finish.")
             return
-        if not finishing and not self.dash.trade.ticked():
-            tell(self, "Tick at least one item to trade (Dashboard).")
+        if not finishing and not self.dash.trade.names():
+            tell(self, "Choose at least one item to trade (Dashboard).")
             return
         self.save_timer.stop()
         self.save_config()
         cfg = self._config()
-        names = [PRESETS[k].item for k in cfg.items]
+        names = cfg.items
         what = ("finishing up" if finishing else
                 f"auto mode, choosing among {', '.join(names)}" if cfg.auto.enabled else ", ".join(names))
         log.info(f"starting: {what}")
         self.on_event("log", {"msg": f"starting: {what}", "t": time.time()})
         self.dash.new_session()
-        self.host.start(cfg, finishing=finishing)
+        self.host.start(cfg, self.items, finishing=finishing)
         self.settings.set_locked(True)
         self._guard_until = time.monotonic() + CLICK_GUARD
         QTimer.singleShot(int(CLICK_GUARD * 1000) + 50, self._set_buttons)
@@ -366,7 +390,7 @@ class MainWindow(QMainWindow):
             traded = [ln.item for ln in list(e.lanes)]
         else:
             cfg = self._config()
-            traded = [] if cfg.auto.enabled else [PRESETS[k].item for k in cfg.items]
+            traded = [] if cfg.auto.enabled else cfg.items
         left = leftover_items(self.ledger, traded)
         if not ask(self, "Finish up now?",
                    "The bot stops buying, cancels its buy orders, sells everything it holds as usual (best offer -0.1, "
@@ -449,7 +473,7 @@ class MainWindow(QMainWindow):
                                   None if ended or not detail else "bad")
             else:
                 self._show_status("stopped", "Stopped", {
-                    "ok": "Tick what to trade, then press Start.", "warn": "Join the server in Minecraft.",
+                    "ok": "Choose what to trade, then press Start.", "warn": "Join the server in Minecraft.",
                     "bad": "Open Minecraft with the Bazaar Bridge mod."}.get(self._conn, ""))
             return
         if status != "starting":
@@ -514,8 +538,8 @@ class MainWindow(QMainWindow):
         if self.host.running or self._busy_test:
             return
         cfg = self._config()
-        keys = self.dash.trade.ticked()
-        item = PRESETS[keys[0]].item if keys else cfg.item
+        item = (cfg.items or ["Enchanted Mithril"])[0]
+        known = self.items.find(item)
         self._busy_test = True
         self.settings.test_btn.setEnabled(False)
         self._set_buttons()
@@ -530,7 +554,8 @@ class MainWindow(QMainWindow):
                     if not b.ping().get("inGame"):
                         raise RuntimeError("Minecraft is not in a server")
                     c = BazaarClient(b, Strings.load(CONFIG_DIR / "strings.json"),
-                                     ClientConfig(item=item, open_method=cfg.open_method, npc_name=cfg.npc_name,
+                                     ClientConfig(item=item, item_sbid=known.id if known else None,
+                                                  open_method=cfg.open_method, npc_name=cfg.npc_name,
                                                   command=cfg.command))
                     try:
                         p = c.read_product()
