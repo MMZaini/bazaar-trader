@@ -10,12 +10,15 @@ import json
 import logging
 import sys
 import tempfile
+import threading
 import time
+import types
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import bazaarbot.catalog as catalog  # noqa: E402
 import bazaarbot.engine.config as config  # noqa: E402
 import bazaarbot.engine.core as core  # noqa: E402
 
@@ -32,15 +35,24 @@ import bazaarbot.gui.app as gui  # noqa: E402
 from bazaarbot.__main__ import setup_logging  # noqa: E402
 from bazaarbot.bridge import BridgeDisconnected  # noqa: E402
 from bazaarbot.engine.config import BotConfig  # noqa: E402
-from bazaarbot.engine.presets import PRESETS  # noqa: E402
 from bazaarbot.gui import pages, theme  # noqa: E402
 from bazaarbot.gui.widgets import Table, compact, thin, tick_label, ticks  # noqa: E402
-from test_auto import MI, SL, SLUDGE, fill_all, market  # noqa: E402
+from test_auto import INK, MI, ONYX, SL, SLUDGE, fill_all, market  # noqa: E402
 from test_auto import FakeBridge as EngineBridge  # noqa: E402
 from test_engine import ITEM, FakeBazaar, _filled  # noqa: E402
 
 assert gui.CONFIG_DIR == TMP / "config" and gui.DATA_DIR == TMP / "data"
 BOT, UI = TMP / "config" / "bot.json", TMP / "config" / "ui.json"
+LIST = catalog.loads(catalog.BUNDLED.read_text(encoding="utf-8"))
+LIST.updated = time.time()              # (an old list is downloaded when the app starts: the tests ask for that)
+TUNGSTEN = "Refined Tungsten"
+
+
+def no_download() -> catalog.Catalog:
+    raise AssertionError("a test must not use the network")
+
+
+api = gui.catalog = types.SimpleNamespace(Catalog=catalog.Catalog, load=lambda: LIST, refresh=no_download)
 
 
 class FakeBridge:
@@ -63,8 +75,8 @@ class FakeEngine:
     """What the app uses of the engine. ``run`` lasts until it is stopped."""
     made: list["FakeEngine"] = []
 
-    def __init__(self, cfg, on_event=None):
-        self.cfg, self.on_event = cfg, on_event
+    def __init__(self, cfg, on_event=None, items=None):
+        self.cfg, self.on_event, self.catalog = cfg, on_event, items
         self.finishing = self.paused = self.stopped = False
         self.session_start, self.start_equity, self.lanes = time.time(), 1000.0, []
         self.data: dict = {"status": "running", "connected": True, "live": True, "input_lock": "on", "lanes": lanes(),
@@ -98,13 +110,20 @@ RealEngine, RealPilot = gui.Engine, gui.AutoPilot
 gui.Bridge, gui.Engine, gui.AutoPilot = FakeBridge, FakeEngine, FakePilot
 
 
+def no_box(_w, *what) -> bool:
+    raise AssertionError(f"an unexpected message box, which would wait for a click: {what}")
+
+
+gui.tell = gui.ask = no_box
+
+
 def lanes(n: int = 4, scale: float = 1.0) -> list[dict]:
     now, out = time.time(), []
-    for i, p in enumerate(list(PRESETS.values())[:n]):
+    for i, name in enumerate(list(config.OLD_KEYS.values())[:n]):
         bid = 80_004.1 * scale * (i + 1)
         buy = dict(qty=1400, claimed=820, price=bid, placed_at=now - 95, checked_at=now, next_check=now + 9)
         sell = dict(qty=390, amount=512, sold=122, price=bid * 1.1, net_each=bid * 1.08, placed_at=now, next_check=now)
-        out.append(dict(item=p.item, share=1 / n, bid=bid, ask=bid * 1.1, tax=0.0125, pos_qty=1210, pos_cost=bid * 1210,
+        out.append(dict(item=name, share=1 / n, bid=bid, ask=bid * 1.1, tax=0.0125, pos_qty=1210, pos_cost=bid * 1210,
                         avg_cost=bid, buy=buy, sells=[sell], realized=5e6 * scale, rate=-2e7 * scale, late_avg=1.8,
                         late_max=9.0, reconciled=True, reprice_interval=15, cycle_elapsed=60.0))
     return out
@@ -145,6 +164,209 @@ def click(button) -> None:
     QTest.mouseClick(button, Qt.MouseButton.LeftButton)
 
 
+def add(w: gui.MainWindow, name: str) -> None:
+    """Find an item and add it (or remove it), as a user would."""
+    box = w.dash.trade.picker.search
+    box.selectAll()
+    QTest.keyClicks(box, name)
+    QTest.keyClick(box, Qt.Key.Key_Return)
+
+
+def row(view, i: int) -> QPoint:
+    return view.visualRect(view.model().index(i)).center()
+
+
+def click_row(view, i: int, x: int | None = None) -> None:
+    at = row(view, i)
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=at if x is None else QPoint(x, at.y()))
+
+
+def shown(view) -> list[str]:
+    return [i.name for i in view.model().items]
+
+
+# --------------------------------------------------------------------------- choosing the items
+
+def test_find_an_item_and_trade_it():
+    w = window(items=[], auto={"enabled": False})
+    p = w.dash.trade.picker
+    assert p.names() == [] and p.count.text() == "0 chosen" and not p.none_btn.isVisible()
+    assert len(shown(p.found)) == len(LIST.items) and "1,0" in p.search.placeholderText()
+    assert w.dash.trade.explain.text() == "Choose at least one item."
+
+    QTest.keyClicks(p.search, "jacobs tick")
+    assert shown(p.found)[0] == "Jacob's Ticket"
+    click_row(p.found, 0)
+    assert p.names() == ["Jacob's Ticket"] == shown(p.picked) and p.count.text() == "1 chosen"
+    assert w.dash.trade.explain.text().startswith("Trades Jacob's Ticket with all the coins.")
+    click_row(p.found, 0)                       # again: removed
+    assert p.names() == []
+
+    add(w, "enchanted diamond block")           # by keyboard alone: type, Enter, type the next
+    add(w, "Enchanted Diamond")
+    assert p.names() == ["Enchanted Diamond Block", "Enchanted Diamond"]
+    click(w.start_btn)
+    assert FakeEngine.made[-1].cfg.items == ["Enchanted Diamond Block", "Enchanted Diamond"]
+    stop(w)
+    w.close()
+    assert BotConfig.load(BOT).items == ["Enchanted Diamond Block", "Enchanted Diamond"]
+    w = reopen()
+    assert w.dash.trade.names() == ["Enchanted Diamond Block", "Enchanted Diamond"]
+    w.close()
+
+
+def test_keys_in_the_search_field():
+    w = window(items=[ONYX])
+    p = w.dash.trade.picker
+    box = p.search
+    QTest.keyClick(box, Qt.Key.Key_Return)      # nothing typed, nothing highlighted: nothing happens
+    assert p.names() == [ONYX]
+    QTest.keyClicks(box, "enchanted")
+    names = shown(p.found)
+    assert len(names) > 100 and p.found.currentIndex().row() == 0
+    for key, at in ((Qt.Key.Key_Down, 1), (Qt.Key.Key_Down, 2), (Qt.Key.Key_PageDown, 9), (Qt.Key.Key_Up, 8)):
+        QTest.keyClick(box, key)
+        assert p.found.currentIndex().row() == at
+    QTest.keyClick(box, Qt.Key.Key_Return)
+    assert p.names() == [ONYX, names[8]] and box.selectedText() == "enchanted"
+    QTest.keyClick(box, Qt.Key.Key_Escape)
+    assert box.text() == "" and len(shown(p.found)) == len(LIST.items)
+    QTest.keyClicks(box, "zzqqxx")
+    assert shown(p.found) == [] and p.found.empty == "No item matches \u201czzqqxx\u201d."
+    QTest.keyClick(box, Qt.Key.Key_Return)
+    QTest.keyClick(box, Qt.Key.Key_Down)
+    assert p.names() == [ONYX, names[8]]
+    w.close()
+
+
+def test_products_that_cant_be_traded_say_why():
+    w = window(items=["Sharpness VI", ONYX])    # (as if an older list had it as tradable)
+    p = w.dash.trade.picker
+    assert p.names() == [ONYX]
+    QTest.keyClicks(p.search, "sharpness vi")
+    item = p.found.model().items[0]
+    assert item.name == "Sharpness VI" and "enchanted book" in p.tip(item)
+    assert p.found.model().data(p.found.model().index(0), Qt.ItemDataRole.ToolTipRole) == p.tip(item)
+    click_row(p.found, 0)
+    QTest.keyClick(p.search, Qt.Key.Key_Return)
+    assert p.names() == [ONYX]
+    everything = p.catalog.search("")
+    assert all(i.blocked for i in everything[len(LIST.tradable):])              # (at the end of the list)
+    w.close()
+
+
+def test_removing_chosen_items():
+    w = window(items=[ONYX, INK, MI, SL])
+    p = w.dash.trade.picker
+    edge = p.picked.viewport().width() - 10
+    click_row(p.picked, 1)                      # on the name: nothing
+    assert p.names() == [ONYX, INK, MI, SL]
+    click_row(p.picked, 1, edge)                # on the cross
+    assert p.names() == [ONYX, MI, SL]
+    click_row(p.picked, 0)
+    QTest.keyClick(p.picked, Qt.Key.Key_Delete)
+    assert p.names() == [MI, SL]
+    click(p.none_btn)
+    assert p.names() == [] and w.dash.trade.explain.text() == "Choose at least one item."
+    pump(0.6)
+    assert json.loads(BOT.read_text())["items"] == []
+    w.close()
+    w = reopen()
+    assert w.dash.trade.names() == []           # (no item comes back by itself)
+    w.close()
+
+
+def test_old_settings_keep_their_items():
+    w = window(items=["onyx_flip", "ink_sac_flip", "gone_flip"], item="Enchanted Mithril")
+    assert w.dash.trade.names()[:2] == [ONYX, INK]
+    w.close()
+    w = window(item="Enchanted Mithril", item_sbid="ENCHANTED_MITHRIL")     # (before several could be ticked)
+    assert w.dash.trade.names() == [MI]
+    w.close()
+
+
+def test_a_name_the_list_doesnt_have_stays_chosen():
+    w = window(items=["Some New Item", ONYX])
+    p = w.dash.trade.picker
+    assert p.names() == ["Some New Item", ONYX] and not p.picked.model().items[0].id
+    p.grab()
+    w.close()
+    assert BotConfig.load(BOT).items == ["Some New Item", ONYX]
+
+
+def test_what_was_traded_before_comes_first():
+    w = window(items=[ONYX])
+    t = time.time()
+    for item, n in ((SLUDGE, 1), (INK, 3)):
+        for _ in range(n):
+            w.ledger.cycle(t - 1800, item, config.STRATEGY, 100, 1e6, 100, 1.1e6, 1e5)
+    w.dash.trade.show_results(w.ledger)
+    p = w.dash.trade.picker
+    assert shown(p.found)[:2] == [INK, SLUDGE] and p.result(LIST.find(INK)).startswith("3 cycles")
+    assert "3 completed, +300,000 coins" in p.tip(LIST.find(INK))
+    w.ledger._x("DELETE FROM cycles")
+    w.close()
+
+
+def test_updating_the_item_list():
+    w = window(items=[ONYX])
+    p = w.dash.trade.picker
+    assert p.info.full_text() == "List updated today" and p.update_btn.text() == "Update list"
+    newer = catalog.Catalog([*LIST.items, catalog.Item("BRAND_NEW", "Brand New Thing")], time.time())
+    newer.items.sort(key=lambda i: i.name)
+    go = threading.Event()
+    real = api.refresh
+    try:
+        api.refresh = lambda: go.wait(5) and newer
+        p.search.setText("brand new")
+        assert "Brand New Thing" not in shown(p.found)
+        click(p.update_btn)
+        assert p.info.full_text() == "Updating the list…" and not p.update_btn.isEnabled()
+        go.set()
+        wait(p.update_btn.isEnabled)
+        assert shown(p.found)[0] == "Brand New Thing" and p.names() == [ONYX] and w.items is newer
+
+        for error, why in ((TimeoutError("timed out"), "no answer from api.hypixel.net"),
+                           (ValueError("the list is incomplete (3 items)"), "the list is incomplete (3 items)")):
+            def fail(error=error):
+                raise error
+            api.refresh = fail
+            click(p.update_btn)
+            wait(p.update_btn.isEnabled)
+            assert p.info.full_text() == "Couldn't update the list: using today's" and why in p.info.toolTip()
+            assert p.update_btn.text() == "Try again" and shown(p.found)[0] == "Brand New Thing"    # (still there)
+    finally:
+        api.refresh = real
+        w.close()
+
+
+def test_an_old_list_is_updated_when_the_app_starts():
+    real = api.load, api.refresh
+    old = catalog.Catalog(LIST.items, time.time() - 3 * 86400)
+    asked = []
+    api.load, api.refresh = (lambda: old), (lambda: asked.append(1) or LIST)
+    try:
+        w = window(items=[ONYX])
+        wait(lambda: w.items is LIST)
+        assert asked == [1] and w.dash.trade.picker.info.full_text() == "List updated today"
+        w.close()
+
+        def offline():
+            raise ConnectionError("offline")
+        api.refresh = offline
+        w = window(items=[ONYX])
+        p = w.dash.trade.picker
+        wait(lambda: p.update_btn.text() == "Try again")
+        assert p.info.full_text().startswith("Couldn't update the list: using the one from ")
+        add(w, INK)                             # (everything works with the old one)
+        click(w.start_btn)
+        assert FakeEngine.made[-1].cfg.items == [ONYX, INK] and FakeEngine.made[-1].catalog is old
+        stop(w)
+        w.close()
+    finally:
+        api.load, api.refresh = real
+
+
 # --------------------------------------------------------------------------- settings
 
 def test_bz_is_first_and_the_default():
@@ -174,19 +396,19 @@ def test_npc_name_and_keep_are_gone():
 
 
 def test_settings_are_saved_when_changed():
-    w = window(items=["onyx_flip"])
+    w = window(items=[ONYX])
     w.settings.check.setValue(30)
     w.settings.stop_profit.setValue(5_000_000)
     w.settings.limit_action.setCurrentIndex(1)
-    click(w.dash.trade.tiles["ink_sac_flip"])
+    add(w, INK)
     pump(0.6)
     c = BotConfig.load(BOT)
     assert (c.check_interval_s, c.stop_profit, c.limit_action) == (30.0, 5_000_000.0, "stop")
-    assert c.items == ["onyx_flip", "ink_sac_flip"]
+    assert c.items == [ONYX, INK]
     w.close()
     w = reopen()
     assert w.settings.check.value() == 30 and w.settings.limit_action.currentData() == "stop"
-    assert w.dash.trade.ticked() == ["onyx_flip", "ink_sac_flip"]
+    assert w.dash.trade.names() == [ONYX, INK]
     w.close()
 
 
@@ -203,9 +425,9 @@ def test_every_setting_is_remembered():
     s.stop_cycles.setValue(7)
     s.limit_action.setCurrentIndex(1)
     s.theme.buttons["dark"].click()
-    t.none_btn.click()
-    t.tiles["tungsten_flip"].click()
-    t.tiles["ink_sac_flip"].click()
+    t.picker.none_btn.click()
+    add(w, TUNGSTEN)
+    add(w, INK)
     t.mode.buttons["auto"].click()
     pump(0.6)
     again = reopen()
@@ -214,14 +436,14 @@ def test_every_setting_is_remembered():
         assert (s.open_method.currentData(), s.check.value(), s.stop_on.isChecked()) == ("npc", 42, True)
         assert [n.value() for n in (s.stop_min, s.stop_profit, s.stop_loss, s.stop_cycles)] == [90, 10**6, 2 * 10**6, 7]
         assert s.limit_action.currentData() == "stop" and s.theme.value() == "dark"
-        assert t.ticked() == ["ink_sac_flip", "tungsten_flip"] and t.auto()
+        assert t.names() == [TUNGSTEN, INK] and t.auto()
     w.set_theme("system")
     again.close()
     w.close()
 
 
 def test_stop_switch_greys_the_limits_but_keeps_them():
-    w = window(stop_enabled=True, stop_loss=5_000_000.0)
+    w = window(items=[ONYX], stop_enabled=True, stop_loss=5_000_000.0)
     s = w.settings
     w.tabs.button(1).setChecked(True)
     assert s.stop_on.isChecked() and s.stop_loss.isEnabled() and "whichever comes first" in s.stop_help.text()
@@ -276,11 +498,11 @@ def test_wheel_never_changes_a_setting():
 # --------------------------------------------------------------------------- running
 
 def test_start_pause_stop():
-    w = window(items=["ink_sac_flip", "onyx_flip"], auto={"enabled": True})
+    w = window(items=[INK, ONYX], auto={"enabled": True})
     assert w.start_btn.isVisible() and not w.stop_btn.isVisible() and w.dash.trade.isVisible()
     click(w.start_btn)
     e = FakeEngine.made[-1]
-    assert w.host.pilot is not None and e.cfg.items == ["onyx_flip", "ink_sac_flip"] and e.cfg.auto.keep == 1
+    assert w.host.pilot is not None and e.cfg.items == [INK, ONYX] and e.catalog is LIST and e.cfg.auto.keep == 1
     assert w.stop_btn.isVisible() and not w.start_btn.isVisible()
     assert w.dash.items_card.isVisible() and not w.dash.trade.isVisible()
     assert not w.settings.check.isEnabled() and w.settings.theme.isEnabled()    # (only the theme can change)
@@ -303,7 +525,7 @@ def test_start_pause_stop():
 
 
 def test_finish_up_asks_first():
-    w = window(items=["onyx_flip"], auto={"enabled": False})
+    w = window(items=[ONYX], auto={"enabled": False})
     asked, real = [], gui.ask
     try:
         gui.ask = lambda *a: asked.append(a) or False
@@ -319,21 +541,21 @@ def test_finish_up_asks_first():
     w.close()
 
 
-def test_nothing_ticked_does_not_start():
-    w = window(items=["onyx_flip"])
+def test_nothing_chosen_does_not_start():
+    w = window(items=[ONYX])
     said, real = [], gui.tell
     gui.tell = lambda _w, msg: said.append(msg)
     try:
-        click(w.dash.trade.none_btn)
+        click(w.dash.trade.picker.none_btn)
         click(w.start_btn)
     finally:
         gui.tell = real
-    assert said and not w.host.running
+    assert said == ["Choose at least one item to trade (Dashboard)."] and not w.host.running
     w.close()
 
 
 def test_closing_while_running_asks():
-    w = window(items=["onyx_flip"])
+    w = window(items=[ONYX])
     click(w.start_btn)
     real = gui.ask
     try:
@@ -362,7 +584,7 @@ def test_status_line():
 
 
 def test_needs_you_stands_out():
-    w = window(items=["onyx_flip"])
+    w = window(items=[ONYX])
     click(w.start_btn)
     e = FakeEngine.made[-1]
     e.data.update(status="attention", detail="Move the player next to the Bazaar NPC", input_lock="off")
@@ -422,8 +644,8 @@ def test_starting_without_minecraft():
     fake, mc = FakeBazaar(), Minecraft()
     market(fake)
 
-    def engine(cfg, on_event=None):
-        e = RealEngine(cfg, on_event=on_event, bridge_factory=lambda: mc)
+    def engine(cfg, on_event=None, items=None):
+        e = RealEngine(cfg, on_event=on_event, bridge_factory=lambda: mc, items=items)
         fake.interrupt = lambda: e.stopping or e.paused
         fake.on_filled = lambda side, item=ITEM: _filled(e, side, item)
         wait_for, e._stop.wait = e._stop.wait, lambda s=None: wait_for(min(s or 0, 0.1))     # (it looks every few s)
@@ -504,7 +726,7 @@ def test_items_say_what_holds_them_up():
 
 
 def test_paused_and_minecraft_closed():
-    w = window(items=["onyx_flip"])
+    w = window(items=[ONYX])
     click(w.start_btn)
     FakeEngine.made[-1].data.update(status="paused", paused=True, connected=False)
     FakeEngine.made[-1].paused = True
@@ -519,10 +741,10 @@ def test_with_the_real_engine():
     fake = FakeBazaar()
     market(fake)
 
-    def engine(cfg, on_event=None):
+    def engine(cfg, on_event=None, items=None):
         def never():
             raise AssertionError("the test must not connect to Minecraft")
-        e = RealEngine(cfg, on_event=on_event, bridge_factory=never)
+        e = RealEngine(cfg, on_event=on_event, bridge_factory=never, items=items)
         e.client, e.br = fake, EngineBridge()
         fake.interrupt = lambda: e.stopping or e.paused
         fake.on_filled = lambda side, item=ITEM: _filled(e, side, item)
@@ -552,7 +774,7 @@ def test_with_the_real_engine():
         assert w.pill.text() == "Stopped" and w.start_btn.isVisible() and w.dash.trade.isVisible()
         assert not fake.orders and fake.held == 0
 
-        # every ticked item, bought and sold once
+        # every chosen item, bought and sold once
         w.dash.trade.mode.buttons["all"].click()
         click(w.start_btn)
         wait(lambda: w.host.engine.cycles >= 4, 30.0, each=lambda: fill_all(fake))
@@ -570,7 +792,7 @@ def test_with_the_real_engine():
         pump()
         rows = cells(w.history.cycles)
         assert len(rows) >= 2 and {r[1] for r in rows} <= {ITEM, SLUDGE}, rows
-        assert "cycle" in w.dash.trade.tiles[MI].note + w.dash.trade.tiles[SL].note
+        assert all("cycle" in w.dash.trade.picker.result(LIST.find(n)) for n in (MI, SL))
         assert "ERROR" not in w.history.log.toPlainText(), w.history.log.toPlainText()
     finally:
         w.close()                       # (stops the engine if it still runs)
@@ -634,7 +856,7 @@ def test_log_is_still_there_after_a_restart():
 
 
 def test_engine_error_is_logged():
-    w = window()
+    w = window(items=[ONYX])
     real = FakeEngine.run
     FakeEngine.run = lambda self: 1 / 0
     try:
@@ -654,7 +876,7 @@ def test_log_view_reads_what_the_app_writes():
     logger.handlers.clear()
     setup_logging(console=False)
     try:
-        w = window()
+        w = window(items=[ONYX])
         click(w.start_btn)
         stop(w)
         try:
@@ -731,7 +953,7 @@ def test_broken_preferences_are_ignored():
 
 
 def test_everything_fits():
-    w = window(items=["onyx_flip"])
+    w = window(items=[ONYX])
     w.resize(1280, 900)
     pump()
     for i in range(3):

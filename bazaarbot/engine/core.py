@@ -48,17 +48,17 @@ import traceback
 from dataclasses import asdict, dataclass, field
 from typing import Callable
 
+from .. import catalog
 from ..bazaar.client import (BazaarClient, BazaarError, CannotCancelError, ClaimResult, ClientConfig,
-                             CooldownError, DailyLimitError, Interrupted, NotNearNpcError, OrderLimitError,
-                             PriceRejectedError, ScreenOpenError, UnknownOutcomeError)
+                             CooldownError, DailyLimitError, Interrupted, ItemNotFoundError, NotNearNpcError,
+                             OrderLimitError, PriceRejectedError, ScreenOpenError, UnknownOutcomeError)
 from ..bazaar.parse import OrderTile, Screen, View
 from ..bazaar.strings import Strings
 from ..bridge import Bridge, BridgeDisconnected, BridgeError
 from ..strategies import ActiveBuy, ActiveSell, Ctx, Decision, Market, Strategy, create
 from ..text import clean, norm, parse_number
-from .config import CONFIG_DIR, DATA_DIR, BotConfig
+from .config import CONFIG_DIR, DATA_DIR, STRATEGY, BotConfig
 from .ledger import Ledger
-from .presets import PRESETS, lane_params, preset_for
 
 log = logging.getLogger("bazaarbot")
 
@@ -131,7 +131,7 @@ def saved_states(ledger: Ledger) -> dict[str, dict]:
 
 def leftover_items(ledger: Ledger, items) -> list[str]:
     """Items not in ``items`` with orders or stock the bot still tracks (an item traded earlier and stopped with
-    its orders open, or dropped from the ticked items since)."""
+    its orders open, or no longer chosen)."""
     skip = {norm(i) for i in ([items] if isinstance(items, str) else items)}
     return [i for i, st in saved_states(ledger).items() if norm(i) not in skip and not state_flat(st)]
 
@@ -141,6 +141,7 @@ ALIGN_S = 5.0             # right after a check, other orders due within this ma
 MARKET_REUSE_S = 6.0      # a product-page read this recent is reused by the next check (if no order changed)
 LOCK_TTL = 15.0           # input lock lease (s); renewed every LOCK_RENEW s while the bot trades
 LOCK_RENEW = 4.0
+MISSING_RETRY_S = 600.0   # an item the bazaar doesn't list, but the bot still holds or has orders of: look again
 LOCK_MESSAGE = "Pause or stop the bot in the Bazaar Trader window to use Minecraft."
 
 
@@ -150,7 +151,8 @@ class Lane:
     active lane through properties of the same names: ``Engine.buy`` is ``Engine.lane.buy``, ...)."""
     item: str
     strategy: Strategy
-    item_sbid: str | None = None
+    item_sbid: str | None = None    # its product id and how many fit in a slot (see catalog.py)
+    stack: int = 64
     share: float = 1.0              # of the capital this item's buy orders may use (several items split it)
     winding: bool = False           # no new buys: cancel the buy order, sell everything, claim the coins
     remove_when_flat: bool = False  # ... then leave the engine (a dropped item, or one left from an earlier run)
@@ -193,6 +195,7 @@ class Lane:
     switched: bool = False          # added mid-session: a cycle in its saved state went on unwatched
     retry_at: float = 0.0           # a step of this item failed: the lane waits until then (the others don't)
     fails: int = 0                  # failed steps in a row (the backoff)
+    missing: int = 0                # times the bazaar's search didn't list it
     acted_at: float = 0.0           # when it last did a step (lanes take turns: see Engine._lane_order)
     turn: int = 0                   # ... and the engine's step count then (ties)
     late_n: int = 0                 # checks done, and how late after they were due (several items share the screen)
@@ -258,7 +261,6 @@ def _lane_attr(name: str) -> property:
 class Engine:
     # the active lane's state, under the names the trading code has always used
     item = _lane_attr("item")
-    item_sbid = _lane_attr("item_sbid")
     strategy = _lane_attr("strategy")
     winding = _lane_attr("winding")
     flat_at = _lane_attr("flat_at")
@@ -290,8 +292,10 @@ class Engine:
 
     def __init__(self, cfg: BotConfig, ledger: Ledger | None = None,
                  on_event: Callable[[str, dict], None] | None = None,
-                 bridge_factory: Callable[[], Bridge] | None = None):
+                 bridge_factory: Callable[[], Bridge] | None = None,
+                 items: catalog.Catalog | None = None):
         self.cfg = cfg                  # read only: shared with the GUI
+        self.catalog = items or catalog.load()
         self.auto = None                # auto mode's controller (engine/auto.py), stepped every tick
         self.ledger = ledger or Ledger(DATA_DIR / "bazaarbot.db")
         self.on_event = on_event or (lambda kind, data: None)
@@ -299,11 +303,11 @@ class Engine:
         self.strings = Strings.load(CONFIG_DIR / "strings.json")
         self.br: Bridge | None = None
         self.client: BazaarClient | None = None
-        # the items traded: the ticked preset items (manual), none at first (auto mode adds them), or the item set
-        # in the settings. self.lane is the active one; with no lanes it is a stand-in that is never traded.
-        self.lanes: list[Lane] = self._initial_lanes()
-        self.lane: Lane = self.lanes[0] if self.lanes else Lane(cfg.item, self._strategy_for(cfg.item),
-                                                                 cfg.item_sbid)
+        # the items traded: those chosen (manual), or none at first (auto mode adds them). self.lane is the active
+        # one; with no lanes it is a stand-in that is never traded.
+        chosen = [] if cfg.auto.enabled else cfg.items or [cfg.item] * bool(cfg.item)
+        self.lanes: list[Lane] = [self._new_lane(i, share=1.0 / len(chosen)) for i in chosen]
+        self.lane: Lane = self.lanes[0] if self.lanes else self._new_lane(cfg.item)
         self._acting: Lane | None = None    # the lane whose step is running (a failure holds back only that lane)
         self._turns = 0                     # steps taken (Lane.turn)
         self._session_live = False          # the first reconcile of the session is done (lanes added later are
@@ -314,6 +318,7 @@ class Engine:
         self.status = "stopped"
         self.detail = ""
         self.finishing = False          # wind down: cancel the buy orders, sell everything, then stop
+        self._stop_why = ""             # why it stopped by itself, when there was nothing to trade
         self.pauses = 0                 # pauses this session (auto mode voids a benchmark that was paused)
         self.paused_total = 0.0         # seconds paused this session
         self._finish_noted = False
@@ -348,24 +353,20 @@ class Engine:
         self._last_note: dict[str, float] = {}
         self._rec: dict | None = None   # the check being recorded (ledger "check" event)
 
-    def _initial_lanes(self) -> list[Lane]:
-        cfg = self.cfg
-        if cfg.auto.enabled:
-            return []                   # auto mode picks the items
-        keys = [k for k in cfg.items if k in PRESETS]
-        if keys:
-            return [Lane(PRESETS[k].item, self._strategy_for(PRESETS[k].item), share=1.0 / len(keys)) for k in keys]
-        p = preset_for(cfg.item)
-        if p is not None and p.strategy == cfg.strategy:    # a preset item: as when it is ticked
-            return [Lane(cfg.item, self._strategy_for(cfg.item), cfg.item_sbid)]
-        return [Lane(cfg.item, create(cfg.strategy, **cfg.params_for(cfg.strategy)), cfg.item_sbid)]
+    def _new_lane(self, item: str, strategy: Strategy | None = None, **kw) -> Lane:
+        known = self.catalog.find(item)     # (an item the list doesn't have is matched by its name alone)
+        return Lane(item, strategy or self._strategy_for(item), known.id if known else None,
+                    known.stack if known else 64, **kw)
 
     def _strategy_for(self, item: str) -> Strategy:
-        """A preset item's strategy (its preset's settings); any other item gets the configured strategy."""
-        p = preset_for(item)
-        if p is not None:
-            return create(p.strategy, **lane_params(p, self.cfg))
-        return create(self.cfg.strategy, **self.cfg.params_for(self.cfg.strategy))
+        """Every item is traded the same way: Top-Order Flip with its defaults, the one setting the app shows (how
+        often orders are checked) and the command line's ``--param``. Strategy settings saved by older versions are
+        not used. Only ``--item`` can have another strategy."""
+        cfg = self.cfg
+        if not cfg.items and cfg.strategy != STRATEGY and norm(item) == norm(cfg.item):
+            return create(cfg.strategy, **cfg.params_for(cfg.strategy))
+        cli = cfg.strategy_params if cfg.strategy == STRATEGY else {}
+        return create(STRATEGY, **{"reprice_after_s": float(cfg.check_interval_s), **cli})
 
     # ================================================================== lanes
 
@@ -373,7 +374,7 @@ class Engine:
         """Make ``lane`` the active one: the trading code and the client work on its item from here."""
         self.lane = lane
         if self.client is not None:
-            self.client.set_item(lane.item, lane.item_sbid)
+            self.client.set_item(lane.item, lane.item_sbid, lane.stack)
 
     @contextlib.contextmanager
     def _on(self, lane: Lane):
@@ -394,8 +395,8 @@ class Engine:
         lane = self.lane_of(item)
         if lane is not None:
             return lane
-        lane = Lane(item, strategy or self._strategy_for(item), share=share, winding=winding,
-                    remove_when_flat=remove_when_flat, switched=self._session_live)
+        lane = self._new_lane(item, strategy, share=share, winding=winding, remove_when_flat=remove_when_flat,
+                              switched=self._session_live)
         self.lanes.append(lane)
         self.ledger.event("lane", item=item, action="added", share=share, winding=winding)
         self._emit("lanes", {"item": item, "action": "added"})
@@ -611,7 +612,7 @@ class Engine:
 
     def leftover_items(self) -> list[str]:
         """Items not traded now with orders or stock the bot still tracks (traded earlier and stopped with orders
-        open, or no longer ticked)."""
+        open, or no longer chosen)."""
         return leftover_items(self.ledger, [ln.item for ln in self.lanes])
 
     # ================================================================== main loop
@@ -876,6 +877,8 @@ class Engine:
                       key="orderlimit" + self.item, every=60)
             self._safe_close()
             self._lane_wait(30)
+        elif isinstance(e, ItemNotFoundError) and self._acting is not None and self._drop_missing(self._acting, e):
+            pass
         elif isinstance(e, UnknownOutcomeError):
             self.note(f"{e}; reconciling with the orders screen", "warning")
             self._resync = True                 # if this reconcile fails, the loop retries it before trading
@@ -908,6 +911,32 @@ class Engine:
             self.note(f"unexpected {type(e).__name__}: {e}\n{traceback.format_exc()}", "error")
             self._safe_close()
             self._sleep(min(120.0, 10.0 * self._consecutive_errors))
+
+    def _drop_missing(self, lane: Lane, e: ItemNotFoundError) -> bool:
+        """The bazaar doesn't sell ``lane``'s item: stop trading it (the others share its coins). False when that
+        isn't certain yet, or it was found before: then it is tried again like after any other failed step."""
+        lane.missing += 1
+        if lane.missing < 2 or lane.last_market is not None or self.auto is not None:
+            return False
+        self._safe_close()
+        self.ledger.event("missing", item=lane.item, text=str(e))
+        if not lane.flat:
+            self.note(f"{lane.item} can't be sold: {e}. The bot still holds some or has orders of it; looking again "
+                      f"in {MISSING_RETRY_S / 60:.0f} min", "error")
+            self._set_status("attention", f"{lane.item} isn't in this server's bazaar")
+            self._lane_wait(MISSING_RETRY_S)
+            return True
+        self.note(f"{lane.item} isn't traded: {e}. This server's bazaar doesn't seem to sell it", "error")
+        self.remove_lane(lane)
+        rest = [ln for ln in self.lanes if not ln.remove_when_flat]
+        for ln in rest:
+            ln.share = 1.0 / len(rest)
+        if not rest:
+            self.note("nothing left to trade: " + ("selling out the rest, then stopping" if self.lanes else "stopping"),
+                      "warning")
+            self.finishing = True       # (the loop stops once nothing is left to sell)
+            self._stop_why = f"{lane.item} isn't in this server's bazaar"
+        return True
 
     def _acting_lane(self) -> Lane | None:
         """The lane whose step just failed, when other lanes can carry on meanwhile (else None: the whole engine
@@ -1009,8 +1038,8 @@ class Engine:
             raise BridgeDisconnected("stopping")
         if not self._session_live:          # the session (its time limit, its chart) starts now, not while waiting
             self.session_start = time.time()
-        cc = ClientConfig(item=self.item, item_sbid=self.item_sbid, open_method=self.cfg.open_method,
-                          npc_name=self.cfg.npc_name, command=self.cfg.command,
+        cc = ClientConfig(item=self.item, item_sbid=self.lane.item_sbid, item_stack=self.lane.stack,
+                          open_method=self.cfg.open_method, npc_name=self.cfg.npc_name, command=self.cfg.command,
                           order_options_button=self.cfg.order_options_button)
         self.client = BazaarClient(self.br, self.strings, cc, log=lambda m: self.note(m, "info"))
         self.client.interrupt = lambda: self._interruptible and (self._pause.is_set() or self._stop.is_set())
@@ -2290,7 +2319,7 @@ class Engine:
                     pass
         if self.br:
             self.br.close()
-        self._set_status("stopped", f"session profit {self.realized:+,.0f}")
+        self._set_status("stopped", self._stop_why or f"session profit {self.realized:+,.0f}")
         open_cycles = []
         for lane in list(self.lanes):
             cs = lane.cycle_stats

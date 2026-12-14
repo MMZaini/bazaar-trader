@@ -37,18 +37,17 @@ def setup_logging(console: bool = True) -> None:
 
 
 def run(argv: list[str]) -> int:
-    from .engine.config import LIMITS, BotConfig
+    from . import catalog
+    from .engine.config import LIMITS, STRATEGY, BotConfig, item_names
     from .engine.core import Engine
-    from .engine.presets import PRESETS, apply_preset, ticked
     from .strategies import STRATEGIES
 
     ap = argparse.ArgumentParser(prog="bazaarbot run", description="Run the trading engine until stopped.")
-    ap.add_argument("--preset", choices=list(PRESETS), help="trade one preset item (e.g. mithril_flip)")
-    ap.add_argument("--items", metavar="KEY,KEY", help="the preset items to trade at once, each with an equal share of "
-                    f"the coins; with --auto, the ones it chooses from (keys: {', '.join(PRESETS)})")
-    ap.add_argument("--item", metavar="NAME", help="trade one other bazaar product (its exact name), with --strategy")
-    ap.add_argument("--strategy", choices=list(STRATEGIES),
-                    help="the strategy for --item (presets use Top-Order Flip)")
+    ap.add_argument("--items", "--preset", metavar="NAME,NAME", help="the items to trade at once, each with an equal "
+                    "share of the coins; with --auto, the ones it chooses from (default: those chosen in the app)")
+    ap.add_argument("--item", metavar="NAME", help="trade one item, with --strategy if given; also one that isn't in "
+                    "the item list")
+    ap.add_argument("--strategy", choices=list(STRATEGIES), help="the strategy for --item (default: Top-Order Flip)")
     ap.add_argument("--param", action="append", default=[], metavar="KEY=VALUE", help="strategy parameter override")
     ap.add_argument("--max-qty", type=int, help="cap items per buy order (shortcut for --param max_qty=N)")
     ap.add_argument("--minutes", type=float, help="stop after this many minutes")
@@ -66,10 +65,7 @@ def run(argv: list[str]) -> int:
 
     setup_logging()
     cfg = BotConfig.load()
-    if a.preset:
-        apply_preset(cfg, a.preset)
-    if a.strategy:
-        cfg.strategy = a.strategy
+    cfg.strategy = a.strategy or STRATEGY
     params = dict(cfg.strategy_params)
     for kv in a.param:
         k, _, v = kv.partition("=")
@@ -87,29 +83,34 @@ def run(argv: list[str]) -> int:
         cfg.stop_cycles = a.cycles
     if a.at_limit:
         cfg.limit_action = a.at_limit
-    if a.item and (a.items or a.preset or a.auto):
-        ap.error("--item trades one product on its own: not with --items, --preset or --auto")
+    if a.item and (a.items or a.auto):
+        ap.error("--item trades one item on its own: not with --items or --auto")
     if a.strategy and not a.item:
-        ap.error("--strategy applies to --item only (presets use Top-Order Flip)")
-    if a.item:
-        cfg.items, cfg.item, cfg.item_sbid = [], a.item.strip(), None
-    if a.items:
-        keys = [k.strip() for k in a.items.split(",") if k.strip()]
-        bad = [k for k in keys if k not in PRESETS]
-        if bad:
-            ap.error(f"unknown preset(s): {', '.join(bad)}")
-        cfg.items = keys
+        ap.error("--strategy applies to --item only")
+    known = catalog.load()
+    names = item_names([a.item] if a.item else a.items.split(",") if a.items else cfg.items)
+    if not names and not a.finish:
+        ap.error("no items to trade: name them with --items, or choose them in the app")
+    for i, name in enumerate(names):
+        it = known.find(name)
+        if it is not None and it.blocked:
+            ap.error(f"{it.name} can't be traded. {it.why[1]}")
+        if it is None and a.items:
+            close = [x.name for x in known.search(name) if not x.blocked][:3]
+            ap.error(f"no bazaar item is called {name!r}" + (f" (did you mean {', '.join(close)}?)" if close else "")
+                     + "; --item NAME trades one that isn't in the list")
+        names[i] = it.name if it is not None else name
+    cfg.items, cfg.item = ([] if a.item else names), (names[0] if names else "")
     cfg.auto.enabled = bool(a.auto)     # (not the app's saved choice: without --auto the items are traded)
     if a.keep:
         cfg.auto.keep = max(1, a.keep)
     if a.bench_minutes:
         cfg.auto.bench_minutes = a.bench_minutes
 
-    eng = Engine(cfg)
+    eng = Engine(cfg, items=known)
     log = logging.getLogger("bazaarbot")
     if cfg.auto.enabled and not a.finish:
-        log.info(f"auto mode, choosing among {', '.join(PRESETS[k].item for k in ticked(cfg))}; keeping the best "
-                 f"{cfg.auto.keep}")
+        log.info(f"auto mode, choosing among {', '.join(cfg.items)}; keeping the best {cfg.auto.keep}")
     else:
         for ln in eng.lanes:
             log.info(f"{ln.item}: {ln.strategy.name} {ln.strategy.p}")
@@ -129,7 +130,7 @@ def run(argv: list[str]) -> int:
     signal.signal(signal.SIGINT, on_sigint)
     if a.auto and not a.finish:
         from .engine.auto import AutoPilot
-        pilot = AutoPilot(eng, cfg.auto, ticked(cfg))
+        pilot = AutoPilot(eng, cfg.auto, cfg.items)
         t = threading.Thread(target=pilot.run, daemon=True)
     else:
         t = threading.Thread(target=eng.run, daemon=True)

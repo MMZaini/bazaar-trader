@@ -31,7 +31,8 @@ def build():
         bootloader_license.read_text(encoding="utf-8"),
     ]), encoding="utf-8")
 
-    # PyInstaller bundles OpenSSL DLLs found on PATH. Qt doesn't need them here, and they would be another program's.
+    # PyInstaller bundles OpenSSL DLLs found on PATH, which would be another program's. Qt doesn't need any here, and
+    # Python (which downloads the item list over HTTPS) brings its own.
     windows = Path(os.environ["SystemRoot"])
     os.environ["PATH"] = os.pathsep.join(map(str, (windows / "System32", windows)))
 
@@ -41,6 +42,7 @@ def build():
         "--paths", str(ROOT), "--distpath", str(dist), "--specpath", str(ROOT / "build"),
         "--workpath", str(ROOT / "build"), "--icon", str(assets / "icon.png"),
         "--add-data", f"{notices}:.", "--add-data", f"{assets}:bazaarbot/gui/assets",
+        "--add-data", f"{ROOT / 'bazaarbot/items.json'}:bazaarbot",
         str(ROOT / "tools/desktop.py"),
     ])
 

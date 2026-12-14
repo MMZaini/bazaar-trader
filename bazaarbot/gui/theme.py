@@ -34,7 +34,7 @@ class Palette:
     accent: str         # filled: the primary button, ticks (with ``on_accent`` text)
     accent_hover: str
     on_accent: str
-    active: str         # behind the page shown, the ticked items
+    active: str         # behind the page shown, the row the keyboard is on
     line: str           # the chart line, the focused input
     good: str
     bad: str
@@ -175,6 +175,7 @@ ICONS = {
     "history": "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2",
     "play": "M6 3l14 9-14 9z", "pause": "M7 4v16M17 4v16", "stop": "M6 5h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 "
     "1-1-1V6a1 1 0 0 1 1-1z",
+    "search": "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM21 21l-4.3-4.3", "x": "M18 6L6 18M6 6l12 12",
 }
 
 
@@ -225,6 +226,7 @@ QLabel#h1 {{ font-family: "Segoe UI Variable Display", "Segoe UI"; font-size: 17
 QLabel#title {{ font-size: 11pt; font-weight: 600; }}
 QLabel#value {{ font-family: "Segoe UI Variable Display", "Segoe UI"; font-size: 16pt; font-weight: 600; }}
 QLabel#small {{ font-size: 9pt; }}
+QLabel#strong {{ font-weight: 600; }}
 QLabel#dot {{ border-radius: 4px; }}
 {tones}
 QLabel:disabled {{ color: {p.disabled}; }}
@@ -257,6 +259,10 @@ QSpinBox, QComboBox {{ background: {p.surface}; border: 1px solid {p.border_stro
 QSpinBox:hover, QComboBox:hover {{ border-color: {p.muted}; }}
 QSpinBox:focus, QComboBox:focus {{ border-color: {p.line}; }}
 QSpinBox:disabled, QComboBox:disabled {{ color: {p.disabled}; border-color: {p.border}; }}
+QLineEdit#search {{ background: {p.surface}; border: 1px solid {p.border_strong}; border-radius: 3px;
+    padding: 0 4px; selection-background-color: {p.accent}; selection-color: {p.on_accent}; }}
+QLineEdit#search:hover {{ border-color: {p.muted}; }}
+QLineEdit#search:focus {{ border-color: {p.line}; }}
 QComboBox {{ min-height: 20px; combobox-popup: 0; }}
 QComboBox::drop-down {{ border: none; width: 28px; }}
 QComboBox::down-arrow {{ image: url("{chevron}"); width: 12px; height: 12px; }}
@@ -273,6 +279,7 @@ QHeaderView::section {{ background: {p.sunken}; color: {p.muted}; border: none; 
     padding: 0 10px; font-size: 8pt; font-weight: 500; letter-spacing: 0.4px; }}
 QHeaderView::section:first {{ padding-left: 16px; }}
 QHeaderView::section:last {{ padding-right: 16px; }}
+QListView#items {{ background: {p.surface}; border: 1px solid {p.border}; border-radius: 3px; outline: 0; }}
 QListWidget {{ margin-left: -3px; }}
 QListWidget::item {{ padding: 3px 0; }}
 QPlainTextEdit {{ background: transparent; border: none; padding: 8px 4px 8px 12px;

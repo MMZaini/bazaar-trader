@@ -374,53 +374,7 @@ class Number(QSpinBox):
         ev.ignore()
 
 
-class ItemTile(QAbstractButton):
-    """An item to trade: a tick, its name, how it did so far."""
-
-    def __init__(self, name: str, tip: str = ""):
-        super().__init__()
-        self.setText(name)
-        self.setToolTip(tip)
-        self.setCheckable(True)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
-        self.note, self.note_tone = "", "muted"
-
-    def set_note(self, note: str, tone: str | None = "muted") -> None:
-        self.note, self.note_tone = note, tone
-        self.update()
-
-    def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(180, 56)
-
-    def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return QSize(150, 56)
-
-    def paintEvent(self, _ev) -> None:  # noqa: N802
-        c, on = theme.c, self.isChecked()
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        p.setPen(QPen(QColor(c.line if self.hasFocus() else c.muted if self.underMouse() else c.border_strong), 1))
-        p.setBrush(QColor(c.active) if on else Qt.BrushStyle.NoBrush)
-        p.drawRoundedRect(r, 3, 3)
-        box = QRectF(12.5, r.center().y() - 8, 16, 16)
-        p.setPen(QPen(QColor(c.accent if on else c.border_strong), 1))
-        p.setBrush(QColor(c.accent) if on else Qt.BrushStyle.NoBrush)
-        p.drawRoundedRect(box, 2, 2)
-        if on:
-            tick = QPainterPath(box.topLeft() + QPointF(4, 8.2))
-            tick.lineTo(box.topLeft() + QPointF(7, 11.2))
-            tick.lineTo(box.topLeft() + QPointF(12.2, 5))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(QColor(c.on_accent), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
-                          Qt.PenJoinStyle.RoundJoin))
-            p.drawPath(tick)
-        _two_lines(p, r.adjusted(40, 0, -10, 0), self.font(), self.text(), self.note, None, self.note_tone, bold=on)
-
-
-def _two_lines(p: QPainter, r: QRectF, font: QFont, top: str, sub: str, tone: str | None, sub_tone: str | None,
+def two_lines(p: QPainter, r: QRectF, font: QFont, top: str, sub: str, tone: str | None, sub_tone: str | None,
                bold: bool = False, align=LEFT) -> None:
     """``top`` over a smaller ``sub``, centred in ``r`` together; both end in "…" when too long."""
     f1, f2 = QFont(font), QFont(font)
@@ -473,7 +427,7 @@ class _CellPainter(QStyledItemDelegate):
         table = self.parent()
         left = 16 if index.column() == 0 else 10
         right = 16 if index.column() == table.last else 10
-        _two_lines(p, QRectF(opt.rect).adjusted(left, 0, -right, -1), table.font(), index.data() or "",
+        two_lines(p, QRectF(opt.rect).adjusted(left, 0, -right, -1), table.font(), index.data() or "",
                    index.data(SUB) or "", index.data(TONE), "muted", bool(index.data(BOLD)),
                    RIGHT if table.cols[index.column()].num else LEFT)
         p.restore()

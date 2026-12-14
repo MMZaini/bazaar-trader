@@ -21,15 +21,23 @@ Use a private test server with a compatible Bazaar where the owner explicitly al
 3. **Open [BazaarTrader.exe](https://github.com/MMZaini/bazaar-trader/releases/download/v0.4.0/BazaarTrader.exe)** from a writable folder on Windows x64. Python is included. In **Settings → Minecraft**, choose how to open the Bazaar.
    - **With an active Booster Cookie**, stand somewhere safe and select **`/bz` command**.
    - **Without a cookie**, stand right in front of the Bazaar NPC (within four blocks), close chat and menus, then select **Right-click the Bazaar NPC**.
-4. **Choose items on the Dashboard.** Use **Trade all ticked** to split capital equally or **Auto: find the best** to benchmark items with live orders.
+4. **Choose items on the Dashboard.** Search the [list of Bazaar items](#choosing-items) and click the ones you want. Use **Trade all chosen** to split capital equally or **Auto: find the best** to benchmark them with live orders.
 5. **Test the connection.** In **Settings**, click **Test (places no orders)**. Check the prices and your purse. To limit a session by time, profit, loss or cycles, switch on **Stop automatically**.
-6. **Press Start** to trade and track orders, positions and profit on the dashboard. Both modes lock Minecraft input and can manage orders you placed manually for the selected items.
+6. **Press Start** to trade and track orders, positions and profit on the dashboard. Both modes lock Minecraft input and can manage orders you placed manually for the chosen items. Any of those items already in your inventory are sold too.
 
 **Pause** returns control of Minecraft. **Stop** leaves orders open. **Finish up** cancels open buys and sells remaining stock before stopping. It may wait for prices to recover to break-even.
 
 ![Bazaar Trader dashboard showing positions, open orders, realized profit and equity with simulated data](docs/dashboard.png)
 
 *Dashboard preview with simulated trades.*
+
+## Choosing items
+
+![The item search with matching items on the left and the chosen items on the right, with simulated results](docs/items.png)
+
+The list covers every product in Hypixel’s [public Bazaar API](https://api.hypixel.net/), which needs no key. The app downloads it again at startup when its copy is more than a day old. If the API can’t be reached, the app uses its last download or the copy included with it.
+
+The bot can trade about half of the roughly 2,260 products. Enchanted books, attribute shards, essence and products without an item name are listed but greyed out, because the bot can’t search for them or count them in the inventory reliably.
 
 ## Trading strategy
 
@@ -38,7 +46,7 @@ Bazaar Trader is a tribute to [bazaar-item-price](https://github.com/MMZaini/baz
 The original Python calculator told me how many items I could afford. With Bazaar Trader, I wanted to find out which orders would fill fast enough to make the best use of those coins.
 
 - **Pricing** excludes the bot’s own orders and quotes one tick (0.1 coins) inside each side of the spread. The engine checks the margin after tax before buying.
-- **Position sizing** splits capital equally across selected items. Each item’s budget accounts for stock at cost and coins in open buys. The default cap is two inventories per buy run.
+- **Position sizing** splits capital equally across the chosen items. Each item’s budget accounts for stock at cost and coins in open buys. The default cap is two inventories per buy run.
 - **Execution** checks orders every 15 seconds by default. When outbid, the engine reprices the unfilled quantity up to 5% above the initial bid. It keeps sell offers at or above estimated break-even.
 - **Auto mode** trades up to four candidates for 15 minutes and ranks them by hourly profit, valuing unsold stock at the instant-sell price after tax. It keeps trading the best performer and repeats the benchmark when returns slow.
 

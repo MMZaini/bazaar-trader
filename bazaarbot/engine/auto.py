@@ -1,4 +1,4 @@
-"""Auto mode: find which of the ticked items make the most coins per hour, and trade the best of them.
+"""Auto mode: find which of the chosen items make the most coins per hour, and trade the best of them.
 
 A round:
  1. Scan. Each candidate's bazaar page is read once, one after another in the gaps between trading steps (an
@@ -24,7 +24,7 @@ A round:
     after HOLD_S.
 
 A pick less than RESUME_S old is carried on with after a restart (its items trade on, no new round), when the
-same items are ticked and the same number is kept.
+same items are chosen and the same number is kept.
 
 Everything runs on the engine thread: the engine calls ``manage`` at the top of every tick (lanes added,
 re-shared, wound down: no game steps) and ``work`` for a scan read, which takes its turn among the lanes' steps
@@ -39,10 +39,9 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Callable
 
-from ..bazaar.client import NavigationError
+from ..bazaar.client import ItemNotFoundError, NavigationError
 from ..bazaar.parse import Product
 from .config import AutoConfig
-from .presets import PRESETS
 
 if TYPE_CHECKING:
     from .core import Engine, Lane
@@ -61,8 +60,7 @@ TICK = 0.1
 
 @dataclass
 class Theory:
-    """What the scan makes of one preset item."""
-    key: str
+    """What the scan makes of one item."""
     item: str
     viable: bool = False
     why: str = ""                # not viable: why
@@ -84,7 +82,6 @@ class Theory:
 
 @dataclass
 class BenchResult:
-    key: str
     item: str
     minutes: float               # its clock: from flat (or the sell-out limit) to the end, pauses not counted
     profit: float                # the score: realized + unsold stock at the instant-sell price - its cost
@@ -112,7 +109,8 @@ class AutoController:
                  now: Callable[[], float] = time.time):
         self.e = engine
         self.cfg = cfg
-        self.candidates = [k for k in (candidates or []) if k in PRESETS] or list(PRESETS)
+        self.candidates = list(candidates or [])
+        self.missing: set[str] = set()          # candidates this server's bazaar doesn't sell: not read again
         self.now = now
         self.state = "start"
         self.label = "auto"          # shown in the engine's status line
@@ -120,11 +118,11 @@ class AutoController:
         self.theory: list[Theory] = []
         self.results: list[BenchResult] = []    # every benchmark result this session
         self.best: list[BenchResult] = []       # the items kept (the last round's winners)
-        self.kept: list[str] = []               # their preset keys
+        self.kept: list[str] = []               # their names
         self.run_rate: float | None = None
         self.extended = False
         self._scan: dict | None = None
-        self._slots: dict[str, dict] = {}       # the benchmark in progress: preset key -> its clock
+        self._slots: dict[str, dict] = {}       # the benchmark in progress: item -> its clock
         self._run: dict | None = None
         self._hold_until: float | None = None
         self.hold_why = ""
@@ -141,13 +139,6 @@ class AutoController:
     def _note(self, msg: str, level: str = "info") -> None:
         self.e.note("auto: " + msg, level)
         self.e._emit("auto", self.snapshot())
-
-    @staticmethod
-    def _item(key: str) -> str:
-        return PRESETS[key].item
-
-    def _lane(self, key: str) -> Lane | None:
-        return self.e.lane_of(self._item(key))
 
     def _wall(self, at_clock: float) -> float:
         return time.time() + max(0.0, at_clock - self.clock())
@@ -186,14 +177,14 @@ class AutoController:
         if resume is None:
             self._begin_round("starting: scanning the market")
             return
-        keys, best = resume
-        for key in keys:
-            lane = self._lane(key) or self.e.add_lane(self._item(key))
+        items, best = resume
+        for item in items:
+            lane = self.e.lane_of(item) or self.e.add_lane(item)
             lane.stop_winding()             # (left from the last run: it trades on)
-            lane.share = 1.0 / len(keys)
-        self._keep(keys, best)
+            lane.share = 1.0 / len(items)
+        self._keep(items, best)
         t = min(r.t for r in best)
-        self._note(f"carrying on with {', '.join(self._item(k) for k in keys)}, picked {(time.time() - t) / 60:.0f} "
+        self._note(f"carrying on with {', '.join(items)}, picked {(time.time() - t) / 60:.0f} "
                    f"min ago (benchmark {sum(r.rate for r in best):+,.0f} coins/h); a new benchmark when it slows")
 
     def _resumable(self) -> tuple[list[str], list[BenchResult]] | None:
@@ -207,12 +198,12 @@ class AutoController:
             return None                     # saved by an older version
         if not saved or saved.get("candidates") != sorted(self.candidates) \
                 or saved.get("keep") != max(1, int(self.cfg.keep)):
-            return None                     # the choice changed (items ticked, number kept): a new round
-        keys = [r.key for r in best]
-        if not best or any(k not in self.candidates for k in keys) or time.time() - min(r.t for r in best) > RESUME_S \
+            return None                     # the choice changed (the items, or the number kept): a new round
+        items = [r.item for r in best]
+        if not best or any(i not in self.candidates for i in items) or time.time() - min(r.t for r in best) > RESUME_S \
                 or sum(r.rate for r in best) <= 0:
             return None
-        return keys, best
+        return items, best
 
     # ------------------------------------------------------------------ the scan
     def _begin_round(self, why: str) -> None:
@@ -220,8 +211,9 @@ class AutoController:
         self.label = "auto: scanning the market"
         self.due = None
         self._run, self.run_rate, self._hold_until = None, None, None
-        self._scan = {"todo": list(self.candidates), "reads": {}, "purse": None}
-        self._note(why + f" ({len(self.candidates)} items, one read each)")
+        todo = [i for i in self.candidates if i not in self.missing]
+        self._scan = {"todo": todo, "reads": {}, "purse": None}
+        self._note(why + f" ({len(todo)} item{'s' if len(todo) != 1 else ''}, one read each)")
 
     def _m_scan(self) -> None:
         if self._scan is not None and not self._scan["todo"]:
@@ -233,28 +225,31 @@ class AutoController:
         if s["purse"] is None:
             s["purse"] = e.client.purse_or_none()
         while s["todo"]:
-            key = s["todo"][0]
-            lane = self._lane(key)
+            item = s["todo"][0]
+            lane = e.lane_of(item)
             if lane is not None and lane.last_market is not None and lane.last_market_t is not None \
                     and time.time() - lane.last_market_t <= SCAN_REUSE_S:
-                s["reads"][key] = lane.last_market.product      # its own fresh read: no trip
+                s["reads"][item] = lane.last_market.product      # its own fresh read: no trip
                 s["todo"].pop(0)
                 continue
             try:
-                s["reads"][key] = e.client.read_product_of(self._item(key))
+                known = e.catalog.find(item)
+                s["reads"][item] = e.client.read_product_of(item, known.id if known else None)
+            except ItemNotFoundError:
+                self.missing.add(item)
             except (NavigationError, TimeoutError) as ex:
-                e.note(f"auto: couldn't read the {self._item(key)} page: {ex}", "warning")
-                s["reads"][key] = None
+                e.note(f"auto: couldn't read the {item} page: {ex}", "warning")
             # (a pause, a stop, a cooldown, the NPC... are the engine's to handle: the item is read again after)
             s["todo"].pop(0)
             return True
         self._rank()
         return True
 
-    def _theory(self, key: str, prod: Product | None) -> Theory:
-        th = Theory(key, self._item(key))
+    def _theory(self, item: str, prod: Product | None) -> Theory:
+        th = Theory(item)
         if prod is None:
-            th.why = "its bazaar page could not be read"
+            th.why = ("this server's bazaar doesn't list it" if item in self.missing else
+                      "its bazaar page could not be read")
             return th
         th.bid, th.ask = prod.best_bid, prod.best_ask
         if th.bid is None or th.ask is None:
@@ -269,7 +264,7 @@ class AutoController:
         th.viable = True
         th.activity = book_activity(prod)
         now = time.time()
-        bench = self.e.ledger.bench_since(key, now - BENCH_HISTORY_S)
+        bench = self.e.ledger.bench_since(item, now - BENCH_HISTORY_S)
         if bench:
             th.hist, th.hist_src = float(bench[0][2]), "its last benchmark"
         else:
@@ -282,7 +277,7 @@ class AutoController:
         s = self._scan
         assert s is not None
         self._scan = None
-        self.theory = [self._theory(k, s["reads"].get(k)) for k in self.candidates]
+        self.theory = [self._theory(i, s["reads"].get(i)) for i in self.candidates]
         for th in self.theory:
             if not th.viable:
                 self._note(f"{th.item}: skipped, {th.why}")
@@ -301,7 +296,7 @@ class AutoController:
             if len(pick) == n:
                 break
         if not ok:
-            self._hold("no ticked item can be flipped at a profit right now")
+            self._hold("none of the items can be flipped at a profit right now")
             return
         if not pick:
             self._hold("the coins can't buy one of any viable item")
@@ -310,36 +305,36 @@ class AutoController:
         self._note("benchmarking " + ", ".join(th.item for th in pick) + " at once, each with "
                    + (f"1/{len(pick)} of the coins" if len(pick) > 1 else "all the coins")
                    + f", for {self.cfg.bench_minutes:g} min" + (f" (not tried this round: {', '.join(left)})" if left else ""))
-        self._start_bench([th.key for th in pick])
+        self._start_bench([th.item for th in pick])
 
     # ------------------------------------------------------------------ the benchmark
-    def _start_bench(self, keys: list[str]) -> None:
+    def _start_bench(self, items: list[str]) -> None:
         e = self.e
-        share = 1.0 / len(keys)
+        share = 1.0 / len(items)
         now = self.clock()
         slots = {}
-        for key in keys:
-            lane = self._lane(key)
+        for item in items:
+            lane = e.lane_of(item)
             if lane is None:
-                lane = e.add_lane(self._item(key), share=share)
+                lane = e.add_lane(item, share=share)
             else:
                 lane.share = share
                 lane.remove_when_flat = False   # (a dropped or left-over item is a candidate again)
-            slots[key] = {"t0": None, "since": now, "end": None, "realized0": 0.0, "mtm0": 0.0,
+            slots[item] = {"t0": None, "since": now, "end": None, "realized0": 0.0, "mtm0": 0.0,
                           "pauses": e.pauses, "late": False}
         self._slots = slots
         for lane in list(e.lanes):
-            if not any(lane is self._lane(k) for k in keys) and not lane.remove_when_flat:
+            if not any(lane is e.lane_of(i) for i in items) and not lane.remove_when_flat:
                 e.drop_lane(lane)               # not a candidate: sold out in the background, then dropped
         self.kept, self.best = [], []
         self.extended = False
         self.state = "bench"
-        self.label = f"auto: benchmarking {len(keys)} item" + ("s" if len(keys) > 1 else "")
+        self.label = f"auto: benchmarking {len(items)} item" + ("s" if len(items) > 1 else "")
         self.due = None
 
-    def _start_clock(self, key: str, lane: Lane, late: bool) -> None:
+    def _start_clock(self, item: str, lane: Lane, late: bool) -> None:
         now = self.clock()
-        sl = self._slots[key]
+        sl = self._slots[item]
         sl.update(t0=now, end=now + self.cfg.bench_minutes * 60, realized0=lane.realized,
                   mtm0=self._mtm(lane), pauses=self.e.pauses, late=late)
         if late:
@@ -351,27 +346,27 @@ class AutoController:
         now = self.clock()
         drain_s = max(self.cfg.drain_minutes, 0.0) * 60
         dues = []
-        for key, sl in self._slots.items():
-            lane = self._lane(key)
+        for item, sl in self._slots.items():
+            lane = e.lane_of(item)
             if lane is None:                    # (removed meanwhile: e.g. it was being dropped and went flat)
-                lane = e.add_lane(self._item(key), share=1.0 / len(self._slots))
+                lane = e.add_lane(item, share=1.0 / len(self._slots))
             if not lane.reconciled:
                 continue
             if sl["t0"] is None:
                 if lane.flat and not lane.winding:
-                    self._start_clock(key, lane, late=False)
+                    self._start_clock(item, lane, late=False)
                 elif not lane.winding:
                     lane.wind_down()            # stock or orders from before: sold out first
                     self._note(f"{lane.item}: selling out what it holds first; its benchmark starts when it is flat")
                 elif now - sl["since"] >= drain_s:
                     lane.stop_winding()
                     lane.share = 1.0 / len(self._slots)
-                    self._start_clock(key, lane, late=True)
+                    self._start_clock(item, lane, late=True)
                 else:
                     dues.append(sl["since"] + drain_s)
             elif e.pauses != sl["pauses"]:
                 self._note(f"{lane.item}: the benchmark was paused (the player may have traded): its clock restarts")
-                self._start_clock(key, lane, late=sl["late"])
+                self._start_clock(item, lane, late=sl["late"])
             if sl["t0"] is not None:
                 dues.append(sl["end"])
         started = [sl for sl in self._slots.values() if sl["t0"] is not None]
@@ -379,9 +374,9 @@ class AutoController:
         if len(started) == len(self._slots) and all(now >= sl["end"] for sl in started):
             self._bench_done()
 
-    def _score(self, key: str) -> tuple[float, float, float, float]:
+    def _score(self, item: str) -> tuple[float, float, float, float]:
         """(realized, held value change, profit, minutes) of a slot so far."""
-        sl, lane = self._slots[key], self._lane(key)
+        sl, lane = self._slots[item], self.e.lane_of(item)
         if lane is None or sl["t0"] is None:
             return 0.0, 0.0, 0.0, 0.0
         realized = lane.realized - sl["realized0"]
@@ -399,17 +394,17 @@ class AutoController:
             return
         share = 1.0 / len(self._slots)
         results = []
-        for key, (realized, held, profit, minutes) in scores.items():
+        for item, (realized, held, profit, minutes) in scores.items():
             rate = profit / max(minutes, 1 / 60) * 60
-            results.append(BenchResult(key, self._item(key), minutes, profit, rate, realized, held, share,
-                                       self._capital, late_start=self._slots[key]["late"]))
+            results.append(BenchResult(item, minutes, profit, rate, realized, held, share,
+                                       self._capital, late_start=self._slots[item]["late"]))
         results.sort(key=lambda r: r.rate, reverse=True)
         keep = max(1, int(self.cfg.keep))
         for i, r in enumerate(results[:keep]):
             r.kept = i == 0 or r.rate > 0       # the best always; the others only if they made money
         for r in results:
-            lane = self._lane(r.key)
-            e.ledger.bench(r.key, r.minutes, r.rate, item=r.item, profit=r.profit, realized=r.realized,
+            lane = e.lane_of(r.item)
+            e.ledger.bench(r.item, r.minutes, r.rate, item=r.item, profit=r.profit, realized=r.realized,
                            held_value=r.held_value, share=r.share, capital=r.capital, kept=r.kept,
                            late_start=r.late_start, extended=self.extended,
                            late_avg=(lane.late_sum / lane.late_n) if lane is not None and lane.late_n else None)
@@ -420,7 +415,7 @@ class AutoController:
             for r in results))
         kept = [r for r in results if r.kept]
         for r in results:
-            lane = self._lane(r.key)
+            lane = e.lane_of(r.item)
             if lane is None:
                 continue
             if r.kept:
@@ -428,7 +423,7 @@ class AutoController:
             else:
                 e.drop_lane(lane)
         self._slots = {}
-        self._keep([r.key for r in kept], kept)
+        self._keep([r.item for r in kept], kept)
         e.ledger.put("auto_pick", {"results": [asdict(r) for r in kept], "candidates": sorted(self.candidates),
                                    "keep": keep})
         dropped = [r.item for r in results if not r.kept]
@@ -437,15 +432,15 @@ class AutoController:
                    + (f"; selling out {', '.join(dropped)} in the background" if dropped else ""))
 
     # ------------------------------------------------------------------ trading the pick
-    def _keep(self, keys: list[str], best: list[BenchResult]) -> None:
-        self.kept, self.best = keys, best
+    def _keep(self, items: list[str], best: list[BenchResult]) -> None:
+        self.kept, self.best = items, best
         self.state = "run"
-        self.label = "auto: " + ", ".join(PRESETS[k].short for k in keys)
+        self.label = "auto: " + ", ".join(items)
         self._run, self.run_rate, self.due = None, None, None
 
     def _m_run(self) -> None:
         e = self.e
-        lanes = [self._lane(k) for k in self.kept]
+        lanes = [e.lane_of(i) for i in self.kept]
         if not lanes or any(ln is None for ln in lanes):
             self._begin_round("an item picked is no longer traded: benchmarking again")
             return
@@ -496,15 +491,15 @@ class AutoController:
     # ------------------------------------------------------------------ for the GUI
     def snapshot(self) -> dict:
         bench = []
-        for key, sl in list(self._slots.items()):
-            realized, held, profit, minutes = self._score(key)
-            bench.append({"item": self._item(key), "started": sl["t0"] is not None, "minutes": minutes,
+        for item, sl in list(self._slots.items()):
+            realized, held, profit, minutes = self._score(item)
+            bench.append({"item": item, "started": sl["t0"] is not None, "minutes": minutes,
                           "ends": self._wall(sl["end"]) if sl["end"] is not None else None, "profit": profit,
                           "rate": profit / (minutes / 60) if minutes >= 1 else None, "late": sl["late"]})
         return {
             "state": "finishing" if self.e.finishing else self.state, "label": self.label,
-            "candidates": [self._item(k) for k in self.candidates], "bench": bench, "extended": self.extended,
-            "kept": [self._item(k) for k in self.kept], "best": [asdict(r) for r in self.best],
+            "candidates": list(self.candidates), "bench": bench, "extended": self.extended,
+            "kept": list(self.kept), "best": [asdict(r) for r in self.best],
             "bench_rate": sum(r.rate for r in self.best) if self.best else None, "run_rate": self.run_rate,
             "wait_until": self.due if self.state == "hold" else None, "hold_why": self.hold_why,
             "window_min": max(self.cfg.window_minutes, 2 * self.cfg.bench_minutes), "max_items": self.cfg.max_items,

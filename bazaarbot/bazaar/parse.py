@@ -73,6 +73,11 @@ class View:
         return self.find(name, exact) is not None
 
     @property
+    def own_slots(self) -> list[Slot]:
+        """The menu's slots, without the player's inventory below it."""
+        return [s for s in self.slots if s.i < self.size] if self.size else self.slots
+
+    @property
     def sign_lines(self) -> list[str]:
         return [clean(x) for x in (self.raw.get("sign") or {}).get("lines", [])]
 
@@ -139,6 +144,7 @@ class Product:
     bids: list[BookLevel] = field(default_factory=list)  # buy orders, best (highest) first
     asks: list[BookLevel] = field(default_factory=list)  # sell offers, best (lowest) first
     inventory_qty: int | None = None
+    sbid: str | None = None            # the product id on the page's icon
 
     @property
     def best_bid(self) -> float | None:
@@ -196,7 +202,7 @@ def parse_product(v: View, strings: Strings) -> Product:
     known = {norm(x) for x in strings.buttons.values()}
     icon = next((s for s in v.slots if s.i == 13 and norm(s.name) not in known), None)
     if icon:
-        p.name = icon.name
+        p.name, p.sbid = icon.name, icon.sbid
     ppu = strings.rx("lore", "price_per_unit")
     for key, attr in (("buy_instantly", "instant_buy"), ("sell_instantly", "instant_sell")):
         s = v.find(strings.button(key))
@@ -224,6 +230,13 @@ def preset_price(v: View, button_name: str, strings: Strings) -> float | None:
     """Price per unit shown in a price-preset button's lore (e.g. 'Top Order +0.1')."""
     s = v.find(button_name)
     return _first(s.lore, strings.rx("lore", "price_per_unit"), "price") if s else None
+
+
+def max_amount(v: View, strings: Strings) -> int | None:
+    """The most items one order can have, as the amount menu says ("Buy up to 71,680x.")."""
+    s = v.find(strings.button("custom_amount"))
+    n = _first(s.lore, strings.rx("lore", "max_amount"), "qty") if s else None
+    return int(n) if n else None
 
 
 # --------------------------------------------------------------------------- confirm screens
@@ -288,6 +301,7 @@ class OrderTile:
     claim_coins: float
     expired: bool
     lore: list[str]
+    sbid: str | None = None      # the product id
     filled_exact: bool = True    # False when the lore abbreviates the count ("1.1k"): only approximate then
 
     @property
@@ -319,6 +333,7 @@ def parse_orders(v: View, strings: Strings) -> list[OrderTile]:
             claim_coins=float(_first(s.lore, strings.rx("lore", "to_claim_coins"), "coins") or 0.0),
             expired=any(strings.rx("lore", "expired").search(ln) for ln in s.lore),
             lore=s.lore,
+            sbid=s.sbid,
             filled_exact=not (filled_m and re.search(r"[kKmMbB]", filled_m["done"])),
         ))
     return out
@@ -334,22 +349,26 @@ def parse_purse(sidebar: dict, strings: Strings) -> float | None:
     return None
 
 
-def inventory_count(raw_or_view: dict | View, item_name: str, sbid: str | None = None) -> int:
+def _held(raw_or_view: dict | View, item_name: str, sbid: str | None) -> tuple[dict, list[dict]]:
+    """The inventory, and the stacks of the item in it."""
     inv = raw_or_view.inventory if isinstance(raw_or_view, View) else (raw_or_view.get("inventory") or {})
     want = norm(item_name)
-    total = 0
-    for it in inv.get("items", []):
-        if (sbid and it.get("sbid") == sbid) or norm(it.get("name")) == want:
-            total += int(it.get("count", 0))
-    return total
+    return inv, [it for it in inv.get("items", [])
+                 if (sbid and it.get("sbid") == sbid) or norm(it.get("name")) == want]
+
+
+def inventory_count(raw_or_view: dict | View, item_name: str, sbid: str | None = None) -> int:
+    return sum(int(it.get("count", 0)) for it in _held(raw_or_view, item_name, sbid)[1])
+
+
+def stack_size(raw_or_view: dict | View, item_name: str, sbid: str | None = None) -> int | None:
+    """How many of the item fit in a slot, from one in the inventory (None: there is none)."""
+    return next((int(it["max"]) for it in _held(raw_or_view, item_name, sbid)[1] if it.get("max")), None)
 
 
 def inventory_capacity(raw_or_view: dict | View, item_name: str, sbid: str | None = None, stack: int = 64) -> int:
-    """How many more of this item fit: empty slots x stack size + room left in partial stacks."""
-    inv = raw_or_view.inventory if isinstance(raw_or_view, View) else (raw_or_view.get("inventory") or {})
-    want = norm(item_name)
-    room = int(inv.get("free", 0)) * stack
-    for it in inv.get("items", []):
-        if (sbid and it.get("sbid") == sbid) or norm(it.get("name")) == want:
-            room += max(0, int(it.get("max", stack)) - int(it.get("count", 0)))
-    return room
+    """How many more of this item fit: empty slots x stack size + room left in partial stacks. ``stack`` is used
+    while there is none of it in the inventory to tell."""
+    inv, held = _held(raw_or_view, item_name, sbid)
+    stack = stack_size(raw_or_view, item_name, sbid) or stack
+    return int(inv.get("free", 0)) * stack + sum(max(0, stack - int(it.get("count", 0))) for it in held)

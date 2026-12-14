@@ -19,12 +19,12 @@ from bazaarbot.engine.auto import HOLD_S, AutoController, BenchResult, Theory, b
 from bazaarbot.engine.config import AutoConfig, BotConfig  # noqa: E402
 from bazaarbot.engine.core import Engine, state_flat, state_key  # noqa: E402
 from bazaarbot.engine.ledger import Ledger  # noqa: E402
-from test_engine import ITEM, SLUDGE, TAX, FakeBazaar, _filled, _sync  # noqa: E402
+from test_engine import ITEM, LIST, SLUDGE, TAX, FakeBazaar, _filled, _sync  # noqa: E402
 
 ONYX = "Flawless Onyx Gemstone"
 INK = "Enchanted Ink Sac"
 COPPER = "Enchanted Copper Block"
-MI, SL, ON, IN, CO = "mithril_flip", "sludge_juice_flip", "onyx_flip", "ink_sac_flip", "copper_block_flip"
+MI, SL, ON, IN, CO = ITEM, SLUDGE, ONYX, INK, COPPER
 
 
 class Clock:
@@ -50,7 +50,7 @@ def market(fake: FakeBazaar) -> None:
 def make_auto(fake: FakeBazaar, candidates=(MI, SL), saved: dict | None = None, **acfg):
     cfg = BotConfig(items=list(candidates))
     cfg.auto = AutoConfig(enabled=True, **acfg)
-    eng = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"))
+    eng = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"), items=LIST)
     eng.client = fake                   # type: ignore[assignment]
     fake.on_filled = lambda side, item=ITEM: _filled(eng, side, item)
     for item, st in (saved or {}).items():
@@ -138,7 +138,7 @@ def test_the_best_is_kept_and_the_others_are_sold_out_and_dropped():
     assert by[SLUDGE].kept and not by[ITEM].kept and ctl.kept == [SL]
     rows = eng.ledger.recent_bench()                                        # every result recorded
     assert sorted(r[1] for r in rows) == [MI, SL]
-    assert eng.ledger.get("auto_pick")["results"][0]["key"] == SL
+    assert eng.ledger.get("auto_pick")["results"][0]["item"] == SL
     # Sludge Juice trades on with all the coins; Mithril sells out, then leaves
     assert eng.lane_of(SLUDGE).share == 1.0 and eng.lane_of(ITEM).remove_when_flat
     drive(eng, fake, ctl, clock, until=lambda: items(eng) == [SLUDGE], fill=lambda: True)
@@ -286,7 +286,7 @@ def _running(fake, rate=100_000.0, **acfg):
     eng, ctl, clock = make_auto(fake, candidates=(MI,), window_minutes=30, rebench_grace_minutes=15,
                                 bench_minutes=10, **acfg)
     ctl._fresh = False
-    ctl._keep([MI], [BenchResult(MI, ITEM, 10.0, rate / 6, rate, kept=True)])
+    ctl._keep([MI], [BenchResult(MI, 10.0, rate / 6, rate, kept=True)])
     eng.add_lane(ITEM) if eng.lane_of(ITEM) is None else None
     _sync(eng)
     return eng, ctl, clock
@@ -318,7 +318,7 @@ def test_a_recent_pick_is_carried_on_after_a_restart():
                     "buy": {"price": 2000.1, "qty": 70, "target": 70, "first_price": 2000.1, "placed_at": 1.0,
                             "claimed": 0}}}
     eng, ctl, clock = make_auto(fake, saved=old)
-    eng.ledger.put("auto_pick", _pick(SL, SLUDGE, candidates=[MI, SL], keep=1))
+    eng.ledger.put("auto_pick", _pick(SL, candidates=[MI, SL], keep=1))
     drive(eng, fake, ctl, clock, until=lambda: ctl.state == "run", fill=lambda: False)
     lane = eng.lane_of(SLUDGE)
     assert ctl.kept == [SL] and not lane.winding and lane.share == 1.0
@@ -326,15 +326,15 @@ def test_a_recent_pick_is_carried_on_after_a_restart():
     assert fake.reads_of == [] and items(eng) == [SLUDGE]
 
 
-def _pick(key, item, candidates, keep, age=600.0) -> dict:
-    return {"results": [asdict(BenchResult(key, item, 15.0, 9_000.0, 36_000.0, kept=True, t=time.time() - age))],
+def _pick(item, candidates, keep, age=600.0) -> dict:
+    return {"results": [asdict(BenchResult(item, 15.0, 9_000.0, 36_000.0, kept=True, t=time.time() - age))],
             "candidates": sorted(candidates), "keep": keep}
 
 
 def test_a_changed_choice_starts_a_new_round_instead_of_the_old_pick():
-    for saved in (_pick(SL, SLUDGE, candidates=[SL], keep=1),            # fewer items were ticked then
-                  _pick(SL, SLUDGE, candidates=[MI, SL], keep=2),        # another number was kept
-                  {"results": _pick(SL, SLUDGE, candidates=[MI, SL], keep=1)["results"]}):   # an older version's
+    for saved in (_pick(SL, candidates=[SL], keep=1),            # fewer items were chosen then
+                  _pick(SL, candidates=[MI, SL], keep=2),        # another number was kept
+                  {"results": _pick(SL, candidates=[MI, SL], keep=1)["results"]}):   # an older version's
         fake = FakeBazaar()
         market(fake)
         eng, ctl, clock = make_auto(fake)
@@ -356,7 +356,7 @@ def test_with_keep_two_an_item_that_lost_is_not_kept():
     assert ctl.state == "run" and ctl.kept == [SL]
     mi = eng.lane_of(ITEM)
     assert eng.lane_of(SLUDGE).share == 1.0 and (mi is None or mi.remove_when_flat)    # dropped (or gone already)
-    assert eng.ledger.get("auto_pick")["keep"] == 2 and [r["key"] for r in eng.ledger.get("auto_pick")["results"]] == [SL]
+    assert eng.ledger.get("auto_pick")["keep"] == 2 and [r["item"] for r in eng.ledger.get("auto_pick")["results"]] == [SL]
 
 
 def test_a_pause_during_the_scan_doesnt_skip_the_item_being_read():
@@ -428,7 +428,7 @@ def test_the_real_loop_starts_every_benchmarked_item_at_once():
     market(fake)
     cfg = BotConfig(items=[MI, SL, ON])
     cfg.auto = AutoConfig(enabled=True)
-    eng = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"))
+    eng = Engine(cfg, ledger=Ledger(Path(tempfile.mkdtemp()) / "t.db"), items=LIST)
     fake.on_filled = lambda side, item=ITEM: _filled(eng, side, item)
     AutoPilot(eng, cfg.auto, [MI, SL, ON])                                   # (what the app and the CLI start)
     took = run_loop(eng, fake, until=lambda: len(eng.lanes) == 2 and all(ln.buy for ln in eng.lanes))
@@ -451,7 +451,7 @@ def test_hold_when_nothing_is_viable_then_scan_again():
 
 
 def test_theory_tiers():
-    assert Theory("k", "x", hist=10.0).tier == 2 and Theory("k", "x").tier == 1 and Theory("k", "x", hist=0.0).tier == 0
+    assert Theory("x", hist=10.0).tier == 2 and Theory("x").tier == 1 and Theory("x", hist=0.0).tier == 0
 
 
 if __name__ == "__main__":
